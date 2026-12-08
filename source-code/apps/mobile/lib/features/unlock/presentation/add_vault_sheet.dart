@@ -31,15 +31,34 @@ const _kInk = Color(0xFF0A3B48);
 const _kMuted = Color(0xFF6B858D);
 const _kBorder = Color(0xFFE3EAF0);
 const _kBg = Color(0xFFF4F9FA);
+const _kCardRadius = 12.0;
+const _kCardHeaderBg = Color(0xFFF1F5F8);
+const _kCardShadows = <BoxShadow>[
+  BoxShadow(
+    color: Color(0x100A3B48),
+    blurRadius: 14,
+    offset: Offset(0, 4),
+  ),
+  BoxShadow(
+    color: Color(0x08000000),
+    blurRadius: 4,
+    offset: Offset(0, 1),
+  ),
+];
 
 // ── Add Vault Sheet (entry point) ─────────────────────────────────────────────
 
 /// Main bottom sheet shown when the user taps "+".
 /// Header: drag handle and close; options: Create New, Open Local, Drive, Dropbox.
 class AddVaultSheet extends ConsumerStatefulWidget {
-  const AddVaultSheet({super.key, required this.onAdded});
+  const AddVaultSheet({
+    super.key,
+    required this.onAdded,
+    this.openOnly = false,
+  });
 
   final void Function(DatabaseRecord) onAdded;
+  final bool openOnly;
 
   @override
   ConsumerState<AddVaultSheet> createState() => _AddVaultSheetState();
@@ -52,8 +71,8 @@ class _AddVaultSheetState extends ConsumerState<AddVaultSheet> {
 
     return Container(
       decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        color: _kBg,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
         boxShadow: [
           BoxShadow(
             color: Color(0x290A2F3D),
@@ -66,214 +85,246 @@ class _AddVaultSheetState extends ConsumerState<AddVaultSheet> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
+            padding: const EdgeInsets.fromLTRB(20, 10, 18, 14),
             decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-              border: Border(bottom: BorderSide(color: Color(0xFFE1EAF0))),
+              color: _kBg,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+              border: Border(bottom: BorderSide(color: _kBorder)),
             ),
-            child: Stack(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 36,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFDCE6EC),
-                            borderRadius: BorderRadius.circular(999),
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFCEDCE3),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            widget.openOnly ? 'Open Vault' : 'Add Vault',
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(
+                                  color: _kInk,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 18,
+                                  height: 1.15,
+                                ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 54),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFE5EFF3),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: const Icon(
-                                Icons.storage_rounded,
-                                color: _kInk,
-                                size: 22,
-                              ),
+                          const SizedBox(height: 2),
+                          Text(
+                            widget.openOnly
+                                ? 'Choose a storage source for your .kdbx file'
+                                : 'Create a new vault or open an existing one',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: _kMuted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
                             ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                'Add vault',
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(
-                                      color: const Color(0xFF163640),
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                              ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Semantics(
+                      button: true,
+                      label: 'Close',
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: Colors.black,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.16),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
                             ),
                           ],
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                Positioned(
-                  top: 12,
-                  right: 16,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x180F172A),
-                          blurRadius: 12,
-                          offset: Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Material(
-                      color: Colors.white,
-                      shape: const CircleBorder(
-                        side: BorderSide(color: Color(0xFFD7E2E8)),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => Navigator.of(context).pop(),
-                        customBorder: const CircleBorder(),
-                        child: const SizedBox(
-                          width: 38,
-                          height: 38,
-                          child: Icon(
-                            Icons.close_rounded,
-                            color: Color(0xFF5E7180),
-                            size: 22,
+                        child: Material(
+                          color: Colors.transparent,
+                          shape: const CircleBorder(),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () => Navigator.of(context).pop(),
+                            customBorder: const CircleBorder(),
+                            splashColor: Colors.white.withValues(alpha: 0.18),
+                            child: const Center(
+                              child: Icon(
+                                Icons.close_rounded,
+                                color: Colors.white,
+                                size: 18,
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),
           ),
           Flexible(
-            child: Material(
-              color: Colors.white,
-              child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(0, 10, 0, bottomPad + 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _OptionTile(
-                      icon: Icons.storage_rounded,
-                      iconBg: const Color(0xFFDCEEF2),
-                      iconColor: _kInk,
-                      title: 'Create New Database',
-                      subtitle: 'Set up a fresh encrypted vault',
-                      showDivider: true,
-                      onTap: _openCreatePage,
-                    ),
-                    _OptionTile(
-                      icon: Icons.folder_open_rounded,
-                      iconBg: const Color(0xFFF0F4FA),
-                      iconColor: const Color(0xFF4A6670),
-                      title: 'Open Local File',
-                      subtitle: 'Pick a .kdbx file from device storage',
-                      showDivider: true,
-                      onTap: _pickLocalFile,
-                    ),
-                    _OptionTile(
-                      iconAsset: 'assets/images/google-drive.png',
-                      iconBg: const Color(0xFFF0F4FF),
-                      title: 'Google Drive',
-                      subtitle: 'Browse and open from your Drive',
-                      showDivider: true,
-                      onTap: CloudDatabaseService.isGoogleDriveConfigured
-                          ? () => _openCloudBrowser(_CloudType.googleDrive)
-                          : null,
-                    ),
-                    if (!CloudDatabaseService.isGoogleDriveConfigured)
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(20, 4, 20, 0),
-                        child: Text(
-                          'Google Drive needs GOOGLE_CLIENT_ID via --dart-define '
-                          'and ios/Flutter/GoogleClient.xcconfig on iOS '
-                          '(see GoogleClient.xcconfig.example).',
-                          style: TextStyle(color: _kMuted, fontSize: 11),
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(18, 16, 18, bottomPad + 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!widget.openOnly)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _PrimaryActionCard(
+                            icon: Icons.add_rounded,
+                            title: 'Create New',
+                            subtitle: 'Fresh .kdbx vault',
+                            isPrimary: true,
+                            onTap: _openCreatePage,
+                          ),
                         ),
-                      ),
-                    _OptionTile(
-                      iconAsset: 'assets/images/dropbox.png',
-                      iconBg: const Color(0xFFEFF6FF),
-                      title: 'Dropbox',
-                      subtitle: 'Browse and open from your Dropbox',
-                      showDivider: true,
-                      onTap: CloudDatabaseService.isDropboxConfigured
-                          ? () => _openCloudBrowser(_CloudType.dropbox)
-                          : null,
-                    ),
-                    if (!CloudDatabaseService.isDropboxConfigured)
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(20, 4, 20, 0),
-                        child: Text(
-                          'Dropbox requires DROPBOX_APP_KEY via --dart-define.',
-                          style: TextStyle(color: _kMuted, fontSize: 11),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _PrimaryActionCard(
+                            iconAsset: 'assets/images/dir.png',
+                            title: 'Open Local',
+                            subtitle: 'From this device',
+                            isPrimary: false,
+                            onTap: _pickLocalFile,
+                          ),
                         ),
+                      ],
+                    )
+                  else
+                    _SheetSectionCard(
+                      icon: Icons.smartphone_rounded,
+                      title: 'On This Device',
+                      child: _ProtocolRow(
+                        iconAsset: 'assets/images/dir.png',
+                        iconBg: const Color(0xFFF3F4F6),
+                        title: 'Open Local File',
+                        subtitle: 'Pick a .kdbx or .kdb vault from storage',
+                        onTap: _pickLocalFile,
                       ),
-                    _OptionTile(
-                      iconAsset: 'assets/images/onedrive.png',
-                      iconBg: const Color(0xFFE8F4FD),
-                      title: 'OneDrive',
-                      subtitle: 'Browse and open from your OneDrive',
-                      showDivider: true,
-                      onTap: CloudDatabaseService.isOneDriveConfigured
-                          ? () => _openCloudBrowser(_CloudType.oneDrive)
-                          : null,
                     ),
-
-                    if (!CloudDatabaseService.isOneDriveConfigured)
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(20, 4, 20, 0),
-                        child: Text(
-                          'OneDrive requires ONEDRIVE_CLIENT_ID via --dart-define.',
-                          style: TextStyle(color: _kMuted, fontSize: 11),
+                  const SizedBox(height: 14),
+                  _SheetSectionCard(
+                    icon: Icons.cloud_outlined,
+                    title: 'Cloud Storage',
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _CloudGridTile(
+                              iconAsset: 'assets/images/google-drive.png',
+                              label: 'Google Drive',
+                              enabled:
+                                  CloudDatabaseService.isGoogleDriveConfigured,
+                              onTap:
+                                  CloudDatabaseService.isGoogleDriveConfigured
+                                  ? () => _openCloudBrowser(
+                                      _CloudType.googleDrive,
+                                    )
+                                  : null,
+                            ),
+                          ),
+                          const VerticalDivider(
+                            width: 1,
+                            thickness: 1,
+                            color: _kBorder,
+                          ),
+                          Expanded(
+                            child: _CloudGridTile(
+                              iconAsset: 'assets/images/dropbox.png',
+                              label: 'Dropbox',
+                              enabled: CloudDatabaseService.isDropboxConfigured,
+                              onTap: CloudDatabaseService.isDropboxConfigured
+                                  ? () => _openCloudBrowser(_CloudType.dropbox)
+                                  : null,
+                            ),
+                          ),
+                          const VerticalDivider(
+                            width: 1,
+                            thickness: 1,
+                            color: _kBorder,
+                          ),
+                          Expanded(
+                            child: _CloudGridTile(
+                              iconAsset: 'assets/images/onedrive.png',
+                              label: 'OneDrive',
+                              enabled:
+                                  CloudDatabaseService.isOneDriveConfigured,
+                              onTap: CloudDatabaseService.isOneDriveConfigured
+                                  ? () => _openCloudBrowser(_CloudType.oneDrive)
+                                  : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (!CloudDatabaseService.isGoogleDriveConfigured ||
+                      !CloudDatabaseService.isDropboxConfigured ||
+                      !CloudDatabaseService.isOneDriveConfigured)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
+                      child: Text(
+                        'Dimmed cloud providers require OAuth client IDs via --dart-define.',
+                        style: TextStyle(color: _kMuted, fontSize: 11),
+                      ),
+                    ),
+                  const SizedBox(height: 14),
+                  _SheetSectionCard(
+                    icon: Icons.dns_outlined,
+                    title: 'Self-Hosted & Servers',
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _ProtocolRow(
+                          iconAsset: 'assets/images/webdav.png',
+                          iconBg: const Color(0xFFEFF3F8),
+                          title: 'WebDAV',
+                          subtitle: 'Nextcloud, Koofr, OwnCloud & more',
+                          showDivider: true,
+                          onTap: () => _openCloudBrowser(_CloudType.webDav),
                         ),
-                      ),
-                    _OptionTile(
-                      iconAsset: 'assets/images/webdav.png',
-                      iconBg: const Color(0xFFEFF3F8),
-                      title: 'WebDAV',
-                      subtitle: 'Connect a WebDAV server (Nextcloud, Koofr...)',
-                      showDivider: true,
-                      onTap: () => _openCloudBrowser(_CloudType.webDav),
+                        _ProtocolRow(
+                          iconAsset: 'assets/images/sftp.png',
+                          iconBg: const Color(0xFFEEF2F6),
+                          title: 'SFTP',
+                          subtitle: 'SSH secure file transfer server',
+                          showDivider: true,
+                          onTap: () => _openCloudBrowser(_CloudType.sftp),
+                        ),
+                        _ProtocolRow(
+                          iconAsset: 'assets/images/aws-s3-icon.png',
+                          iconBg: const Color(0xFFFFF6E8),
+                          title: 'Amazon S3',
+                          subtitle: 'AWS S3 & S3-compatible buckets',
+                          onTap: () => _openCloudBrowser(_CloudType.s3),
+                        ),
+                      ],
                     ),
-
-                    _OptionTile(
-                      iconAsset: 'assets/images/sftp.png',
-                      iconBg: const Color(0xFFEEF2F6),
-                      title: 'SFTP',
-                      subtitle: 'Connect via SSH/SFTP (secure file transfer)',
-                      showDivider: true,
-                      onTap: () => _openCloudBrowser(_CloudType.sftp),
-                    ),
-
-                    _OptionTile(
-                      iconAsset: 'assets/images/aws-s3-icon.png',
-                      iconBg: const Color(0xFFF6F8FB),
-                      title: 'Amazon S3',
-                      subtitle: 'Connect any AWS S3 bucket',
-                      onTap: () => _openCloudBrowser(_CloudType.s3),
-                    ),
-
-                    const SizedBox(height: 8),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -306,17 +357,30 @@ class _AddVaultSheetState extends ConsumerState<AddVaultSheet> {
       initialDirectory = dir.path;
     } catch (_) {}
 
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const ['kdbx', 'kdb'],
-      initialDirectory: initialDirectory,
-    );
+    FilePickerResult? result;
+    try {
+      result = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        initialDirectory: initialDirectory,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      AppSnackBar.error(context, 'Could not open file picker: $e');
+      return;
+    }
     if (result == null || result.files.isEmpty) return;
 
     final path = result.files.single.path;
     if (path == null) return;
 
     final filename = result.files.single.name;
+    final ext = p.extension(filename).toLowerCase();
+    if (ext != '.kdbx' && ext != '.kdb') {
+      if (!mounted) return;
+      AppSnackBar.error(context, 'Please select a .kdbx or .kdb vault file.');
+      return;
+    }
+
     final nickname = p.basenameWithoutExtension(filename);
 
     final added = await registry.addDatabase(
@@ -328,42 +392,79 @@ class _AddVaultSheetState extends ConsumerState<AddVaultSheet> {
   }
 
   Future<void> _openCloudBrowser(_CloudType cloudType) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final kind = switch (cloudType) {
+      _CloudType.googleDrive => CloudKind.googleDrive,
+      _CloudType.dropbox => CloudKind.dropbox,
+      _CloudType.oneDrive => CloudKind.oneDrive,
+      _CloudType.webDav => CloudKind.webdav,
+      _CloudType.sftp => CloudKind.sftp,
+      _CloudType.s3 => CloudKind.s3,
+    };
 
-    if (cloudType == _CloudType.googleDrive) {
-      final account = CloudDatabaseService.instance.currentGoogleAccount;
-      if (account == null) {
+    final connected = await _ensureCloudProviderConnected(context, kind);
+    if (!connected || !mounted) return;
+
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => CloudBrowserPage(
+          cloudType: kind,
+          mode: CloudBrowserMode.selectVaultFile,
+          allowCreate: !widget.openOnly,
+          onAdded: widget.onAdded,
+        ),
+        fullscreenDialog: true,
+      ),
+    );
+  }
+}
+
+/// Ensures the requested cloud provider is authenticated/configured before
+/// opening [CloudBrowserPage]. Returns `true` when ready, or `false` if the
+/// user cancelled or connection failed.
+Future<bool> _ensureCloudProviderConnected(
+  BuildContext context,
+  CloudKind kind,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+
+  switch (kind) {
+    case CloudKind.googleDrive:
+      if (CloudDatabaseService.instance.currentGoogleAccount == null) {
         try {
           await CloudDatabaseService.instance.connectGoogle();
         } catch (e) {
-          if (messenger.mounted) {
+          if (messenger.mounted && context.mounted) {
             AppSnackBar.error(
               context,
               'Google sign-in failed: ${e.toString().replaceFirst('Exception: ', '')}',
             );
           }
-          return;
+          return false;
         }
-
-        if (CloudDatabaseService.instance.currentGoogleAccount == null) return;
+        if (CloudDatabaseService.instance.currentGoogleAccount == null) {
+          return false;
+        }
       }
-    } else if (cloudType == _CloudType.oneDrive) {
+      return true;
+    case CloudKind.oneDrive:
       if (!CloudDatabaseService.instance.isOneDriveConnected) {
         try {
           await CloudDatabaseService.instance.connectOneDrive();
         } catch (e) {
-          if (messenger.mounted) {
+          if (messenger.mounted && context.mounted) {
             AppSnackBar.error(
               context,
               'OneDrive connection failed: ${e.toString().replaceFirst('Exception: ', '')}',
             );
           }
-          return;
+          return false;
         }
-
-        if (!CloudDatabaseService.instance.isOneDriveConnected) return;
+        if (!CloudDatabaseService.instance.isOneDriveConnected) return false;
       }
-    } else if (cloudType == _CloudType.webDav) {
+      return true;
+    case CloudKind.webdav:
       if (!CloudDatabaseService.instance.isWebDavConnected) {
         final account = await Navigator.of(context).push<String?>(
           MaterialPageRoute<String?>(
@@ -375,10 +476,11 @@ class _AddVaultSheetState extends ConsumerState<AddVaultSheet> {
         );
         if (account == null ||
             !CloudDatabaseService.instance.isWebDavConnected) {
-          return;
+          return false;
         }
       }
-    } else if (cloudType == _CloudType.sftp) {
+      return true;
+    case CloudKind.sftp:
       if (!CloudDatabaseService.instance.isSftpConnected) {
         final account = await Navigator.of(context).push<String?>(
           MaterialPageRoute<String?>(
@@ -389,10 +491,11 @@ class _AddVaultSheetState extends ConsumerState<AddVaultSheet> {
           ),
         );
         if (account == null || !CloudDatabaseService.instance.isSftpConnected) {
-          return;
+          return false;
         }
       }
-    } else if (cloudType == _CloudType.s3) {
+      return true;
+    case CloudKind.s3:
       if (!CloudDatabaseService.instance.isS3Connected) {
         final account = await Navigator.of(context).push<String?>(
           MaterialPageRoute<String?>(
@@ -401,50 +504,29 @@ class _AddVaultSheetState extends ConsumerState<AddVaultSheet> {
           ),
         );
         if (account == null || !CloudDatabaseService.instance.isS3Connected) {
-          return;
+          return false;
         }
       }
-    } else {
+      return true;
+    case CloudKind.dropbox:
       final token = CloudDatabaseService.instance.currentDropboxToken;
       if (token == null || token.isEmpty) {
         try {
           await CloudDatabaseService.instance.connectDropbox();
         } catch (e) {
-          if (messenger.mounted) {
+          if (messenger.mounted && context.mounted) {
             AppSnackBar.error(
               context,
               'Dropbox connection failed: ${e.toString().replaceFirst('Exception: ', '')}',
             );
           }
-          return;
+          return false;
         }
-
         final connectedToken =
             CloudDatabaseService.instance.currentDropboxToken;
-        if (connectedToken == null || connectedToken.isEmpty) return;
+        if (connectedToken == null || connectedToken.isEmpty) return false;
       }
-    }
-
-    if (!mounted) return;
-    final navigator = Navigator.of(context);
-    navigator.pop();
-    navigator.push(
-      MaterialPageRoute<void>(
-        builder: (_) => CloudBrowserPage(
-          cloudType: switch (cloudType) {
-            _CloudType.googleDrive => CloudKind.googleDrive,
-            _CloudType.dropbox => CloudKind.dropbox,
-            _CloudType.oneDrive => CloudKind.oneDrive,
-            _CloudType.webDav => CloudKind.webdav,
-            _CloudType.sftp => CloudKind.sftp,
-            _CloudType.s3 => CloudKind.s3,
-          },
-          mode: CloudBrowserMode.selectVaultFile,
-          onAdded: widget.onAdded,
-        ),
-        fullscreenDialog: true,
-      ),
-    );
+      return true;
   }
 }
 
@@ -525,6 +607,7 @@ class _CreateDatabasePageState extends ConsumerState<CreateDatabasePage> {
   bool _showAdvanced = false;
   bool _useKeyFile = false;
   bool _isCreating = false;
+  CloudCreateTarget? _cloudTarget;
   String? _storageDirectoryPath;
   String? _keyFilePath;
   _DbFormat _format = _DbFormat.kdbx4;
@@ -533,6 +616,7 @@ class _CreateDatabasePageState extends ConsumerState<CreateDatabasePage> {
   @override
   void initState() {
     super.initState();
+    _cloudTarget = widget.cloudTarget;
     _nameCtrl.addListener(_onFormChanged);
     _passwordCtrl.addListener(_onFormChanged);
     _confirmCtrl.addListener(_onFormChanged);
@@ -636,7 +720,60 @@ class _CreateDatabasePageState extends ConsumerState<CreateDatabasePage> {
     return _format == _DbFormat.kdbx31 ? kdbx.KdbxVersion.V3_1 : null;
   }
 
-  bool get _isCloud => widget.cloudTarget != null;
+  bool get _isCloud => _cloudTarget != null;
+
+  Future<void> _selectCloudDestination(CloudKind kind) async {
+    final connected = await _ensureCloudProviderConnected(context, kind);
+    if (!connected || !mounted) return;
+
+    final folder = await Navigator.of(context).push<CloudSelectedFolder?>(
+      MaterialPageRoute<CloudSelectedFolder?>(
+        builder: (_) => CloudBrowserPage(
+          cloudType: kind,
+          mode: CloudBrowserMode.selectFolder,
+        ),
+        fullscreenDialog: true,
+      ),
+    );
+    if (!mounted || folder == null) return;
+
+    setState(() {
+      _cloudTarget = CloudCreateTarget(
+        kind: kind,
+        folderId: folder.id,
+        folderName: folder.displayPath,
+      );
+      _error = null;
+    });
+  }
+
+  Future<void> _showStorageProviderPicker() async {
+    if (_isCreating) return;
+    FocusScope.of(context).unfocus();
+
+    final choice = await showModalBottomSheet<Object?>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) => const _StorageTargetPickerSheet(),
+    );
+    if (!mounted || choice == null) return;
+
+    if (choice == 'local') {
+      setState(() {
+        _cloudTarget = null;
+        _error = null;
+      });
+      if (_storageDirectoryPath == null || _storageDirectoryPath!.isEmpty) {
+        await _loadDefaultStorageDirectory();
+      }
+      return;
+    }
+
+    if (choice is CloudKind) {
+      await _selectCloudDestination(choice);
+    }
+  }
 
   List<String> get _validationIssues {
     final issues = <String>[];
@@ -824,10 +961,40 @@ class _CreateDatabasePageState extends ConsumerState<CreateDatabasePage> {
                 ),
                 const SizedBox(height: 20),
               ],
-              _SectionLabel(label: 'Storage Location'),
+              Row(
+                children: [
+                  const _SectionLabel(label: 'Storage Location'),
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: _isCreating ? null : _showStorageProviderPicker,
+                    style: TextButton.styleFrom(
+                      foregroundColor: _kInk,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: const Icon(Icons.swap_horiz_rounded, size: 15),
+                    label: Text(
+                      _isCloud ? 'Change storage' : 'Use cloud storage',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 8),
               if (_isCloud)
-                _CloudDestinationTile(target: widget.cloudTarget!)
+                _CloudDestinationTile(
+                  target: _cloudTarget!,
+                  onTap: _isCreating
+                      ? null
+                      : () => _selectCloudDestination(_cloudTarget!.kind),
+                )
               else
                 _StorageDirectoryPicker(
                   path: _storageDirectoryPath,
@@ -1147,7 +1314,7 @@ class _CreateDatabasePageState extends ConsumerState<CreateDatabasePage> {
     required String password,
     required Uint8List? keyFileBytes,
   }) async {
-    final target = widget.cloudTarget!;
+    final target = _cloudTarget!;
     final safeName = _safeName(name);
     final fileName = '$safeName.kdbx';
 
@@ -2186,25 +2353,233 @@ class _EmptyFolderState extends StatelessWidget {
 
 // ── Shared small widgets ───────────────────────────────────────────────────────
 
-class _OptionTile extends StatelessWidget {
-  const _OptionTile({
+class _SheetSectionCard extends StatelessWidget {
+  const _SheetSectionCard({
+    required this.icon,
+    required this.title,
+    required this.child,
+  });
+
+  final IconData icon;
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(_kCardRadius);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: radius,
+        border: Border.all(color: _kBorder),
+        boxShadow: _kCardShadows,
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: const BoxDecoration(
+                color: _kCardHeaderBg,
+                border: Border(bottom: BorderSide(color: _kBorder, width: 1)),
+              ),
+              child: Row(
+                children: [
+                  Icon(icon, size: 14, color: _kMuted),
+                  const SizedBox(width: 7),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: _kInk,
+                      letterSpacing: 0.1,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            child,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PrimaryActionCard extends StatelessWidget {
+  const _PrimaryActionCard({
     this.icon,
     this.iconAsset,
+    required this.title,
+    required this.subtitle,
+    required this.isPrimary,
+    required this.onTap,
+  });
+
+  final IconData? icon;
+  final String? iconAsset;
+  final String title;
+  final String subtitle;
+  final bool isPrimary;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(_kCardRadius);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: isPrimary ? _kInk : Colors.white,
+        borderRadius: radius,
+        border: isPrimary ? null : Border.all(color: _kBorder),
+        boxShadow: _kCardShadows,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          splashColor: isPrimary
+              ? Colors.white.withValues(alpha: 0.14)
+              : _kInk.withValues(alpha: 0.06),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: isPrimary
+                            ? Colors.white.withValues(alpha: 0.16)
+                            : const Color(0xFFF3F6F8),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      alignment: Alignment.center,
+                      child: iconAsset != null
+                          ? Image.asset(iconAsset!, width: 20, height: 20)
+                          : Icon(
+                              icon,
+                              size: 20,
+                              color: isPrimary ? Colors.white : _kInk,
+                            ),
+                    ),
+                    const Spacer(),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 16,
+                      color: isPrimary
+                          ? Colors.white.withValues(alpha: 0.7)
+                          : _kMuted,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: isPrimary ? Colors.white : _kInk,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: isPrimary
+                        ? Colors.white.withValues(alpha: 0.74)
+                        : _kMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CloudGridTile extends StatelessWidget {
+  const _CloudGridTile({
+    required this.iconAsset,
+    required this.label,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String iconAsset;
+  final String label;
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: enabled ? 1.0 : 0.42,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Image.asset(
+                  iconAsset,
+                  width: 26,
+                  height: 26,
+                  fit: BoxFit.contain,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _kInk,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProtocolRow extends StatelessWidget {
+  const _ProtocolRow({
+    required this.iconAsset,
     required this.iconBg,
-    this.iconColor,
     required this.title,
     required this.subtitle,
     required this.onTap,
     this.showDivider = false,
-  }) : assert(icon != null || iconAsset != null, 'Provide icon or iconAsset'),
-       assert(icon == null || iconColor != null);
+  });
 
-  final IconData? icon;
-
-  /// Brand image (e.g. Google Drive, Dropbox); takes precedence over [icon].
-  final String? iconAsset;
+  final String iconAsset;
   final Color iconBg;
-  final Color? iconColor;
   final String title;
   final String subtitle;
   final VoidCallback? onTap;
@@ -2212,31 +2587,28 @@ class _OptionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final disabled = onTap == null;
-    return Opacity(
-      opacity: disabled ? 0.45 : 1.0,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          InkWell(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
               child: Row(
                 children: [
                   Container(
-                    width: 44,
-                    height: 44,
+                    width: 36,
+                    height: 36,
                     decoration: BoxDecoration(
                       color: iconBg,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     alignment: Alignment.center,
-                    child: iconAsset != null
-                        ? Image.asset(iconAsset!, width: 24, height: 24)
-                        : Icon(icon!, color: iconColor, size: 22),
+                    child: Image.asset(iconAsset, width: 20, height: 20),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2246,29 +2618,39 @@ class _OptionTile extends StatelessWidget {
                           style: const TextStyle(
                             color: _kInk,
                             fontWeight: FontWeight.w700,
-                            fontSize: 15,
+                            fontSize: 13.5,
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 1),
                         Text(
                           subtitle,
-                          style: const TextStyle(color: _kMuted, fontSize: 12),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: _kMuted,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  const Icon(Icons.chevron_right_rounded, color: _kMuted),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: _kMuted,
+                    size: 18,
+                  ),
                 ],
               ),
             ),
           ),
-          if (showDivider)
-            const Padding(
-              padding: EdgeInsets.only(left: 78, right: 20),
-              child: Divider(height: 1, thickness: 1, color: Color(0xFFE8EEF2)),
-            ),
-        ],
-      ),
+        ),
+        if (showDivider)
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14),
+            child: Divider(height: 1, thickness: 1, color: Color(0xFFE8EEF2)),
+          ),
+      ],
     );
   }
 }
@@ -2346,10 +2728,241 @@ class _TextField extends StatelessWidget {
   }
 }
 
+class _StorageTargetPickerSheet extends StatelessWidget {
+  const _StorageTargetPickerSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomPad = MediaQuery.of(context).padding.bottom;
+    return Container(
+      decoration: const BoxDecoration(
+        color: _kBg,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x290A2F3D),
+            blurRadius: 24,
+            offset: Offset(0, -4),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(20, 10, 18, 14),
+            decoration: const BoxDecoration(
+              color: _kBg,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+              border: Border(bottom: BorderSide(color: _kBorder)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFCEDCE3),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Choose Storage Location',
+                            style: TextStyle(
+                              color: _kInk,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 17,
+                              height: 1.15,
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Save your new vault locally or on cloud storage',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: _kMuted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Semantics(
+                      button: true,
+                      label: 'Close',
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: const BoxDecoration(
+                          color: Colors.black,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Material(
+                          color: Colors.transparent,
+                          shape: const CircleBorder(),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () => Navigator.of(context).pop(),
+                            customBorder: const CircleBorder(),
+                            child: const Center(
+                              child: Icon(
+                                Icons.close_rounded,
+                                color: Colors.white,
+                                size: 18,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(18, 16, 18, bottomPad + 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _SheetSectionCard(
+                    icon: Icons.smartphone_rounded,
+                    title: 'On This Device',
+                    child: _ProtocolRow(
+                      iconAsset: 'assets/images/dir.png',
+                      iconBg: const Color(0xFFF3F4F6),
+                      title: 'Local Storage',
+                      subtitle: 'Store the .kdbx file on this device',
+                      onTap: () => Navigator.of(context).pop('local'),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  _SheetSectionCard(
+                    icon: Icons.cloud_outlined,
+                    title: 'Cloud Storage',
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _CloudGridTile(
+                              iconAsset: 'assets/images/google-drive.png',
+                              label: 'Google Drive',
+                              enabled:
+                                  CloudDatabaseService.isGoogleDriveConfigured,
+                              onTap:
+                                  CloudDatabaseService.isGoogleDriveConfigured
+                                  ? () => Navigator.of(
+                                      context,
+                                    ).pop(CloudKind.googleDrive)
+                                  : null,
+                            ),
+                          ),
+                          const VerticalDivider(
+                            width: 1,
+                            thickness: 1,
+                            color: _kBorder,
+                          ),
+                          Expanded(
+                            child: _CloudGridTile(
+                              iconAsset: 'assets/images/dropbox.png',
+                              label: 'Dropbox',
+                              enabled: CloudDatabaseService.isDropboxConfigured,
+                              onTap: CloudDatabaseService.isDropboxConfigured
+                                  ? () => Navigator.of(
+                                      context,
+                                    ).pop(CloudKind.dropbox)
+                                  : null,
+                            ),
+                          ),
+                          const VerticalDivider(
+                            width: 1,
+                            thickness: 1,
+                            color: _kBorder,
+                          ),
+                          Expanded(
+                            child: _CloudGridTile(
+                              iconAsset: 'assets/images/onedrive.png',
+                              label: 'OneDrive',
+                              enabled:
+                                  CloudDatabaseService.isOneDriveConfigured,
+                              onTap: CloudDatabaseService.isOneDriveConfigured
+                                  ? () => Navigator.of(
+                                      context,
+                                    ).pop(CloudKind.oneDrive)
+                                  : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  _SheetSectionCard(
+                    icon: Icons.dns_outlined,
+                    title: 'Self-Hosted & Servers',
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _ProtocolRow(
+                          iconAsset: 'assets/images/webdav.png',
+                          iconBg: const Color(0xFFEFF3F8),
+                          title: 'WebDAV',
+                          subtitle: 'Nextcloud, Koofr, OwnCloud & more',
+                          showDivider: true,
+                          onTap: () =>
+                              Navigator.of(context).pop(CloudKind.webdav),
+                        ),
+                        _ProtocolRow(
+                          iconAsset: 'assets/images/sftp.png',
+                          iconBg: const Color(0xFFEEF2F6),
+                          title: 'SFTP',
+                          subtitle: 'SSH secure file transfer server',
+                          showDivider: true,
+                          onTap: () =>
+                              Navigator.of(context).pop(CloudKind.sftp),
+                        ),
+                        _ProtocolRow(
+                          iconAsset: 'assets/images/aws-s3-icon.png',
+                          iconBg: const Color(0xFFFFF6E8),
+                          title: 'Amazon S3',
+                          subtitle: 'AWS S3 & S3-compatible buckets',
+                          onTap: () => Navigator.of(context).pop(CloudKind.s3),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _CloudDestinationTile extends StatelessWidget {
-  const _CloudDestinationTile({required this.target});
+  const _CloudDestinationTile({required this.target, this.onTap});
 
   final CloudCreateTarget target;
+  final VoidCallback? onTap;
 
   (String asset, String label) get _info => switch (target.kind) {
     CloudKind.googleDrive => ('assets/images/google-drive.png', 'Google Drive'),
@@ -2365,54 +2978,65 @@ class _CloudDestinationTile extends StatelessWidget {
     final (asset, label) = _info;
     final folder = target.folderName.isEmpty ? '/ (root)' : target.folderName;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _kBorder),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: _kBg,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            padding: const EdgeInsets.all(7),
-            child: Image.asset(asset, fit: BoxFit.contain),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: _kBorder),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    color: _kInk,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: _kBg,
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  'Folder: $folder',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _kMuted,
-                    fontSize: 12,
-                    height: 1.3,
-                  ),
+                padding: const EdgeInsets.all(7),
+                child: Image.asset(asset, fit: BoxFit.contain),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        color: _kInk,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Folder: $folder',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: _kMuted,
+                        fontSize: 12,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+              if (onTap != null) ...[
+                const SizedBox(width: 8),
+                const Icon(Icons.chevron_right_rounded, color: _kMuted),
               ],
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

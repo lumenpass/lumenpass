@@ -78,6 +78,7 @@ class _VaultSearchFloatingToolbarState
       addKey: widget.addKey,
       addSemanticLabel: widget.addSemanticLabel,
       initiallyExpanded: widget.initiallyExpanded,
+      useGlassEffect: false,
     );
   }
 }

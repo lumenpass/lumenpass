@@ -7,29 +7,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tabler_icons/flutter_tabler_icons.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/services/app_runtime_info.dart';
 import '../../../core/services/cloud_database_service.dart';
 
 import '../../../core/ui/app_snack_bar.dart';
+import '../../../core/ui/app_svg_icons.dart';
 import '../../../core/ui/floating_glass_search_bar.dart';
+import '../../../core/ui/lumenpass_wordmark.dart';
 import '../../../l10n/app_localizations.dart';
 
 // TODO: Re-enable when cloud services modal is stable.
 // import '../../cloud/presentation/cloud_services_screen.dart' show showCloudServicesModal;
-import '../../cloud/application/cloud_disconnect.dart';
-import '../../cloud/application/cloud_service_provider.dart';
 import '../../onboarding/application/spotlight_walkthrough_provider.dart';
 import '../../onboarding/presentation/spotlight_walkthrough.dart';
 import '../application/database_connection_health.dart';
 import '../application/database_registry.dart';
 import 'add_vault_sheet.dart';
-import 'cloud_browser_page.dart';
 import 'duplicate_database_modal.dart';
 import 'unlock_vault_screen.dart';
-import 'webdav_config_page.dart';
-import 'sftp_config_page.dart';
-import 's3_config_dialog.dart';
 
 const _pickerBackground = Color(0xFFF4F9FA);
 const _pickerInk = Color(0xFF0A3B48);
@@ -38,8 +35,24 @@ const _pickerMuted = Color(0xFF6B858D);
 const _pickerCardBorder = Color(0xFFE3EAF0);
 const _defaultBadgeBg = Color(0xFFEEF3FF);
 const _defaultBadgeFg = Color(0xFF4B6CFF);
-const _menuBorder = Color(0xFFE8EEF2);
 const _pickerFloatingHeaderTopInset = 10.0;
+const _pickerCardRadius = 12.0;
+const _pickerCardHeaderBg = _pickerInk;
+const _pickerCardShadows = <BoxShadow>[
+  BoxShadow(
+    color: Color(0x100A3B48),
+    blurRadius: 14,
+    offset: Offset(0, 4),
+  ),
+  BoxShadow(
+    color: Color(0x08000000),
+    blurRadius: 4,
+    offset: Offset(0, 1),
+  ),
+];
+const _githubRepoUrl = 'https://github.com/lumenpass/lumenpass';
+
+enum _VaultStorageFilter { all, local, cloud }
 
 // ── Screen ────────────────────────────────────────────────────────────────────
 
@@ -59,10 +72,10 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
   final _headerKey = GlobalKey();
   final _searchKey = GlobalKey();
   final _vaultListKey = GlobalKey();
-  final _quickAccessKey = GlobalKey();
-  final _quickActionsKey = GlobalKey();
   final _fabKey = GlobalKey();
   String _query = '';
+  _VaultStorageFilter _storageFilter = _VaultStorageFilter.all;
+  AppRuntimeInfo? _runtimeInfo;
   bool _manualWalkthroughActive = false;
   int? _manualWalkthroughIndex;
   final Map<String, DatabaseConnectionHealth> _databaseHealth =
@@ -75,6 +88,13 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
   void initState() {
     super.initState();
     _searchController.addListener(_syncSearchQuery);
+    unawaited(_loadRuntimeInfo());
+  }
+
+  Future<void> _loadRuntimeInfo() async {
+    final info = await AppRuntimeInfoService.load();
+    if (!mounted || info == null) return;
+    setState(() => _runtimeInfo = info);
   }
 
   @override
@@ -117,35 +137,12 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
           borderRadius: 18,
         ),
       SpotlightWalkthroughStep(
-        key: _quickAccessKey,
-        title: 'Storage options',
-        message:
-            'Pick Local, Google Drive, or Dropbox before creating or opening.',
-        borderRadius: 24,
-      ),
-      SpotlightWalkthroughStep(
-        key: _quickActionsKey,
-        title: 'Start here',
-        message:
-            'Create a new encrypted vault or open an existing database file.',
-        borderRadius: 18,
-      ),
-      SpotlightWalkthroughStep(
         key: _fabKey,
         title: 'Quick add',
         message: 'Tap plus anytime to add another vault from this screen.',
         borderRadius: 999,
       ),
     ];
-  }
-
-  void _startManualWalkthrough() {
-    if (_manualWalkthroughActive) return;
-    FocusScope.of(context).unfocus();
-    setState(() {
-      _manualWalkthroughActive = true;
-      _manualWalkthroughIndex = _manualWalkthroughStartIndex;
-    });
   }
 
   Future<void> _finishWalkthrough({required bool persistCompletion}) async {
@@ -167,10 +164,28 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
     final allRecords = ref.watch(databaseRegistryProvider);
     final sorted = _sortedVaults(allRecords);
     _scheduleDatabaseHealthChecks(sorted);
+    final localCount = sorted.where((r) => r.storageType == 'local').length;
+    final cloudCount = sorted.length - localCount;
+    final issueCount = sorted.where((r) {
+      final health = _databaseHealth[r.id];
+      return health != null && health.hasError;
+    }).length;
+    final effectiveFilter = (localCount > 0 && cloudCount > 0)
+        ? _storageFilter
+        : _VaultStorageFilter.all;
     final q = _query.trim().toLowerCase();
-    final filtered = q.isEmpty
-        ? sorted
-        : sorted.where((r) => _recordMatchesSearch(r, q)).toList();
+    final filtered = sorted.where((r) {
+      if (effectiveFilter == _VaultStorageFilter.local &&
+          r.storageType != 'local') {
+        return false;
+      }
+      if (effectiveFilter == _VaultStorageFilter.cloud &&
+          r.storageType == 'local') {
+        return false;
+      }
+      if (q.isEmpty) return true;
+      return _recordMatchesSearch(r, q);
+    }).toList();
     final walkthrough = ref.watch(spotlightWalkthroughProvider);
     final steps = _walkthroughSteps(filtered.isNotEmpty);
     final showAutomaticWalkthrough =
@@ -189,8 +204,8 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
         activeWalkthroughIndex == 1 ||
         activeWalkthroughIndex == steps.length - 1;
     final headerTop = topInset + _pickerFloatingHeaderTopInset;
-    const headerHeight = 64.0;
-    final contentTopPadding = headerTop + headerHeight + 16;
+    const headerHeight = 58.0;
+    final contentTopPadding = headerTop + headerHeight + 14;
 
     return Scaffold(
       backgroundColor: _pickerBackground,
@@ -199,96 +214,116 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
           ListView(
             padding: EdgeInsets.only(top: contentTopPadding, bottom: 108),
             children: [
-              if (filtered.isEmpty)
-                _buildEmptyState(context, allRecords.isEmpty, l)
-              else
+              if (localCount > 0 && cloudCount > 0)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(right: 2, bottom: 8),
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: _DatabaseHealthRefreshButton(
-                            isRefreshing: _isRefreshingDatabaseHealth,
-                            onRefresh: _refreshAllDatabaseHealth,
-                          ),
-                        ),
-                      ),
-                      KeyedSubtree(
-                        key: _vaultListKey,
-                        child: Material(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(22),
-                          clipBehavior: Clip.antiAlias,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(22),
-                              border: Border.all(color: _pickerCardBorder),
-                            ),
-                            child: Column(
-                              children: [
-                                ...filtered.asMap().entries.map((entry) {
-                                  final index = entry.key;
-                                  final record = entry.value;
-                                  final isLast = index == filtered.length - 1;
-
-                                  final health = _databaseHealth[record.id];
-                                  final interactionBlocked =
-                                      _isDatabaseInteractionBlocked(
-                                        record,
-                                        health: health,
-                                      );
-                                  return _VaultTile(
-                                    record: record,
-
-                                    health: health,
-                                    interactionBlocked: interactionBlocked,
-                                    grouped: true,
-                                    showDivider: !isLast,
-                                    onTap: interactionBlocked
-                                        ? null
-                                        : () => _openVault(record),
-                                    onDelete: () => _deleteVault(record),
-                                    onSetDefault: () => ref
-                                        .read(databaseRegistryProvider.notifier)
-                                        .setDefaultStartup(record.id),
-                                    onDuplicate: () => _duplicateVault(record),
-                                    onSaveAs: () => _saveDatabaseAs(record),
-                                    onShowHealthDetails:
-                                        health != null && health.hasError
-                                        ? () =>
-                                              _showDatabaseHealthDetails(record)
-                                        : null,
-                                  );
-                                }),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  child: _VaultFilterRow(
+                    selected: effectiveFilter,
+                    totalCount: sorted.length,
+                    localCount: localCount,
+                    cloudCount: cloudCount,
+                    onSelected: (filter) =>
+                        setState(() => _storageFilter = filter),
                   ),
                 ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                child: KeyedSubtree(
-                  key: _quickAccessKey,
-                  child: _QuickAccessSection(
-                    actionsKey: _quickActionsKey,
-                    onOpenVault: _openVault,
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: _VaultStatsStrip(
+                  totalCount: sorted.length,
+                  localCount: localCount,
+                  cloudCount: cloudCount,
+                  issueCount: issueCount,
+                  isRefreshing: _isRefreshingDatabaseHealth,
+                  onRefreshHealth: sorted.isEmpty
+                      ? null
+                      : _refreshAllDatabaseHealth,
+                ),
+              ),
+              if (filtered.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                  child: _PickerSectionCard(
+                    icon: Icons.lock_outline_rounded,
+                    title: 'Your Vaults',
+                    child: _buildEmptyStateContent(
+                      context,
+                      allRecords.isEmpty,
+                      l,
+                    ),
                   ),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                  child: KeyedSubtree(
+                    key: _vaultListKey,
+                    child: _PickerSectionCard(
+                      icon: Icons.lock_outline_rounded,
+                      title: 'Your Vaults',
+                      trailing: _DatabaseHealthRefreshButton(
+                        isRefreshing: _isRefreshingDatabaseHealth,
+                        onRefresh: _refreshAllDatabaseHealth,
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: Column(
+                          children: [
+                            ...filtered.asMap().entries.map((entry) {
+                              final index = entry.key;
+                              final record = entry.value;
+                              final isLast = index == filtered.length - 1;
+
+                              final health = _databaseHealth[record.id];
+                              final interactionBlocked =
+                                  _isDatabaseInteractionBlocked(
+                                    record,
+                                    health: health,
+                                  );
+                              return _VaultTile(
+                                record: record,
+                                health: health,
+                                interactionBlocked: interactionBlocked,
+                                grouped: true,
+                                showDivider: !isLast,
+                                onTap: interactionBlocked
+                                    ? null
+                                    : () => _openVault(record),
+                                onDelete: () => _deleteVault(record),
+                                onSetDefault: () => ref
+                                    .read(databaseRegistryProvider.notifier)
+                                    .setDefaultStartup(record.id),
+                                onDuplicate: () => _duplicateVault(record),
+                                onSaveAs: () => _saveDatabaseAs(record),
+                                onShowHealthDetails:
+                                    health != null && health.hasError
+                                    ? () => _showDatabaseHealthDetails(record)
+                                    : null,
+                              );
+                            }),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 18, 20, 0),
+                child: _VaultAboutCard(),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                child: _VaultAppInfoFooter(
+                  runtimeInfo: _runtimeInfo,
+                  onOpenGitHub: _openGitHubRepository,
                 ),
               ),
             ],
           ),
           Positioned(
-            left: 10,
-            right: 10,
-            top: headerTop,
-            child: _buildHeader(context),
+            left: 0,
+            right: 0,
+            top: 0,
+            child: _buildHeader(context, topInset),
           ),
           Positioned(
             left: 16,
@@ -305,6 +340,8 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
                 onAdd: _showAddVaultSheet,
                 addSemanticLabel: 'Add vault',
                 forceActionButtonsVisible: revealFloatingToolbarActions,
+                useGlassEffect: false,
+                showTrayToggle: false,
               ),
             ),
           ),
@@ -335,79 +372,234 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
+  Widget _buildHeader(BuildContext context, double topInset) {
     return Container(
       key: _headerKey,
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 18),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _pickerCardBorder),
-        boxShadow: [
-          BoxShadow(
-            color: _pickerInk.withValues(alpha: 0.08),
-            blurRadius: 20,
-            spreadRadius: -10,
-            offset: const Offset(0, 10),
-          ),
-        ],
+      decoration: const BoxDecoration(
+        color: _pickerBackground,
+        border: Border(
+          bottom: BorderSide(color: _pickerCardBorder, width: 1),
+        ),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        topInset + _pickerFloatingHeaderTopInset,
+        20,
+        12,
       ),
       child: Row(
         children: [
-          const Icon(Icons.shield_outlined, color: _pickerInk, size: 24),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Vaults',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                color: _pickerInk,
-                fontWeight: FontWeight.w800,
-              ),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Image.asset(
+              'assets/images/lumenpass-dark.png',
+              width: 34,
+              height: 34,
+              fit: BoxFit.cover,
             ),
           ),
-          IconButton(
-            tooltip: 'Replay walkthrough',
-            onPressed: _startManualWalkthrough,
-            icon: const Icon(Icons.help_outline_rounded, color: _pickerMuted),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const LumenPassWordmark(
+                  fontSize: 17,
+                  lumenColor: lumenPassInk,
+                  passColor: lumenPassBlue,
+                  suffix: ' - Your Vaults',
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Your Private, Opensource KeePass Password Manager',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 11.5,
+                    color: _pickerMuted,
+                    fontWeight: FontWeight.w500,
+                    height: 1.2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          _buildHeaderCircleButton(
+            tooltip: 'Create Vault',
+            icon: Icons.add_rounded,
+            iconSize: 21,
+            onTap: _showAddVaultSheet,
+          ),
+          const SizedBox(width: 8),
+          _buildHeaderCircleButton(
+            tooltip: 'Open Vault',
+            icon: Icons.folder_open_rounded,
+            iconSize: 18,
+            onTap: _showOpenVaultSheet,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildEmptyState(BuildContext context, bool noVaults, AppL10n l) {
+  Widget _buildHeaderCircleButton({
+    required String tooltip,
+    required IconData icon,
+    required double iconSize,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: Colors.black,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.16),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              splashColor: Colors.white.withValues(alpha: 0.18),
+              highlightColor: Colors.white.withValues(alpha: 0.10),
+              onTap: onTap,
+              child: Center(
+                child: Icon(icon, color: Colors.white, size: iconSize),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showOpenVaultSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => AddVaultSheet(onAdded: _openVault, openOnly: true),
+    );
+  }
+
+  Future<void> _openGitHubRepository() async {
+    final uri = Uri.parse(_githubRepoUrl);
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched && mounted) {
+      AppSnackBar.error(context, 'Could not open GitHub link.');
+    }
+  }
+
+  Widget _buildEmptyStateContent(
+    BuildContext context,
+    bool noVaults,
+    AppL10n l,
+  ) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 40, 20, 0),
-      child: Center(
-        child: Column(
-          children: [
-            Icon(
+      padding: const EdgeInsets.fromLTRB(18, 20, 16, 14),
+      child: Column(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: _pickerBackground,
+              shape: BoxShape.circle,
+              border: Border.all(color: _pickerCardBorder),
+            ),
+            child: Icon(
               noVaults ? Icons.lock_open_outlined : Icons.search_off_rounded,
-              size: 56,
-              color: _pickerMuted.withValues(alpha: 0.5),
+              size: 24,
+              color: _pickerMuted,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            noVaults
+                ? l.vaultPickerEmptyTitle
+                : l.vaultPickerNoResults(_query),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: _pickerInk,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          if (noVaults) ...[
+            Text(
+              l.vaultPickerEmptyHint,
+              textAlign: TextAlign.center,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: _pickerMuted),
             ),
             const SizedBox(height: 16),
-            Text(
-              noVaults
-                  ? l.vaultPickerEmptyTitle
-                  : l.vaultPickerNoResults(_query),
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: _pickerMuted,
-                fontWeight: FontWeight.w600,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _showOpenVaultSheet,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _pickerInk,
+                    side: const BorderSide(color: _pickerCardBorder),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 7,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  icon: const Icon(Icons.folder_open_rounded, size: 15),
+                  label: const Text(
+                    'Open .kdbx',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  onPressed: _showAddVaultSheet,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _pickerInk,
+                    foregroundColor: Colors.white,
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 15),
+                  label: const Text(
+                    'Create Vault',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            if (noVaults)
-              Text(
-                l.vaultPickerEmptyHint,
-                textAlign: TextAlign.center,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: _pickerMuted),
-              ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -880,10 +1072,10 @@ class _DatabaseHealthRefreshButton extends StatelessWidget {
           color: Colors.transparent,
           child: InkWell(
             onTap: isRefreshing ? null : () => unawaited(onRefresh()),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(6),
             child: SizedBox(
-              width: 34,
-              height: 34,
+              width: 26,
+              height: 26,
               child: Center(
                 child: AnimatedRotation(
                   turns: isRefreshing ? 1 : 0,
@@ -891,734 +1083,13 @@ class _DatabaseHealthRefreshButton extends StatelessWidget {
                   curve: Curves.easeInOut,
                   child: Icon(
                     TablerIcons.refresh,
-                    size: 19,
-                    color: isRefreshing ? _defaultBadgeFg : _pickerMuted,
+                    size: 16,
+                    color: isRefreshing
+                        ? Colors.white
+                        : Colors.white.withValues(alpha: 0.85),
                   ),
                 ),
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ── Quick Access Section ──────────────────────────────────────────────────────
-
-enum _StorageProvider {
-  local,
-  googleDrive,
-  dropbox,
-  oneDrive,
-  webDav,
-  sftp,
-  s3,
-}
-
-class _QuickAccessSection extends ConsumerStatefulWidget {
-  const _QuickAccessSection({
-    required this.actionsKey,
-    required this.onOpenVault,
-  });
-
-  final GlobalKey actionsKey;
-  final void Function(DatabaseRecord) onOpenVault;
-
-  @override
-  ConsumerState<_QuickAccessSection> createState() =>
-      _QuickAccessSectionState();
-}
-
-class _QuickAccessSectionState extends ConsumerState<_QuickAccessSection> {
-  _StorageProvider _selected = _StorageProvider.local;
-  bool _busy = false;
-
-  String? _connectedEmail(_StorageProvider provider) {
-    return switch (provider) {
-      _StorageProvider.googleDrive => ref.watch(cloudGoogleAccountProvider),
-      _StorageProvider.dropbox => ref.watch(cloudDropboxAccountProvider),
-      _StorageProvider.oneDrive => ref.watch(cloudOneDriveAccountProvider),
-      _StorageProvider.webDav => ref.watch(cloudWebDavAccountProvider),
-      _StorageProvider.sftp => ref.watch(cloudSftpAccountProvider),
-      _StorageProvider.s3 => ref.watch(cloudS3AccountProvider),
-      _StorageProvider.local => null,
-    };
-  }
-
-  bool _isConfigured(_StorageProvider provider) {
-    return switch (provider) {
-      _StorageProvider.googleDrive =>
-        CloudDatabaseService.isGoogleDriveConfigured,
-      _StorageProvider.dropbox => CloudDatabaseService.isDropboxConfigured,
-      _StorageProvider.oneDrive => CloudDatabaseService.isOneDriveConfigured,
-      _StorageProvider.webDav => CloudDatabaseService.isWebDavConfigured,
-      _StorageProvider.sftp => true, // SFTP is always usable
-      _StorageProvider.s3 => true, // S3 is always usable
-      _StorageProvider.local => true,
-    };
-  }
-
-  bool _isConnected(_StorageProvider provider) {
-    return switch (provider) {
-      _StorageProvider.googleDrive =>
-        ref.watch(cloudGoogleAccountProvider) != null,
-      _StorageProvider.dropbox =>
-        ref.watch(cloudDropboxAccountProvider) != null,
-      _StorageProvider.oneDrive =>
-        ref.watch(cloudOneDriveAccountProvider) != null,
-      _StorageProvider.webDav => ref.watch(cloudWebDavAccountProvider) != null,
-      _StorageProvider.sftp => ref.watch(cloudSftpAccountProvider) != null,
-      _StorageProvider.s3 => ref.watch(cloudS3AccountProvider) != null,
-      _StorageProvider.local => true,
-    };
-  }
-
-  /// Maps the local [_StorageProvider] enum to the canonical [CloudServiceProvider]
-  /// used by the shared disconnect flow.
-  CloudServiceProvider _toCloudServiceProvider(_StorageProvider provider) {
-    return switch (provider) {
-      _StorageProvider.googleDrive => CloudServiceProvider.googleDrive,
-      _StorageProvider.dropbox => CloudServiceProvider.dropbox,
-      _StorageProvider.oneDrive => CloudServiceProvider.oneDrive,
-      _StorageProvider.webDav => CloudServiceProvider.webdav,
-      _StorageProvider.sftp => CloudServiceProvider.sftp,
-      _StorageProvider.s3 => CloudServiceProvider.s3,
-      _StorageProvider.local => throw ArgumentError(
-        'local storage has no cloud mapping',
-      ),
-    };
-  }
-
-  Future<void> _toggleConnection(_StorageProvider provider) async {
-    if (_busy) return;
-
-    // WebDAV and SFTP use a credentials form rather than an OAuth round-trip.
-    if (provider == _StorageProvider.webDav && !_isConnected(provider)) {
-      await _connectWebDav();
-      return;
-    }
-    if (provider == _StorageProvider.sftp && !_isConnected(provider)) {
-      await _connectSftp();
-      return;
-    }
-    if (provider == _StorageProvider.s3 && !_isConnected(provider)) {
-      await _connectS3();
-      return;
-    }
-
-    setState(() => _busy = true);
-    final messenger = ScaffoldMessenger.of(context);
-
-    try {
-      if (_isConnected(provider)) {
-        final confirmed = await confirmCloudDisconnect(context);
-        if (!confirmed || !mounted) return;
-        final cloudProvider = _toCloudServiceProvider(provider);
-        await performCloudDisconnect(ref, cloudProvider);
-      } else {
-        if (provider == _StorageProvider.googleDrive) {
-          await CloudDatabaseService.instance.connectGoogle();
-        } else if (provider == _StorageProvider.dropbox) {
-          await CloudDatabaseService.instance.connectDropbox();
-        } else if (provider == _StorageProvider.oneDrive) {
-          await CloudDatabaseService.instance.connectOneDrive();
-        }
-      }
-    } catch (e) {
-      if (messenger.mounted) {
-        AppSnackBar.error(
-          context,
-          'Connection failed: ${e.toString().replaceFirst('Exception: ', '')}',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  /// Opens the WebDAV credentials form. Returns once the user connects or
-  /// cancels — `cloudWebDavAccountProvider` reflects the connected state.
-  Future<bool> _connectWebDav() async {
-    final account = await Navigator.of(context).push<String?>(
-      MaterialPageRoute<String?>(
-        builder: (_) => WebDavConfigPage(
-          initialConfig: CloudDatabaseService.instance.currentWebDavConfig,
-        ),
-        fullscreenDialog: true,
-      ),
-    );
-    return account != null;
-  }
-
-  /// Opens the SFTP credentials form. Returns once the user connects or
-  /// cancels — `cloudSftpAccountProvider` reflects the connected state.
-  Future<bool> _connectSftp() async {
-    final account = await Navigator.of(context).push<String?>(
-      MaterialPageRoute<String?>(
-        builder: (_) => SftpConfigPage(
-          initialConfig: CloudDatabaseService.instance.currentSftpConfig,
-        ),
-        fullscreenDialog: true,
-      ),
-    );
-    return account != null;
-  }
-
-  Future<bool> _connectS3() async {
-    final account = await Navigator.of(context).push<String?>(
-      MaterialPageRoute<String?>(
-        builder: (_) => const S3ConfigDialog(),
-        fullscreenDialog: true,
-      ),
-    );
-    return account != null;
-  }
-
-  void _createVault() {
-    if (_selected == _StorageProvider.local) {
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => CreateDatabasePage(onAdded: widget.onOpenVault),
-          fullscreenDialog: true,
-        ),
-      );
-    } else {
-      _openCloudBrowserForCreate();
-    }
-  }
-
-  Future<void> _openCloudBrowserForCreate() async {
-    final cloudKind = switch (_selected) {
-      _StorageProvider.googleDrive => CloudKind.googleDrive,
-      _StorageProvider.dropbox => CloudKind.dropbox,
-      _StorageProvider.oneDrive => CloudKind.oneDrive,
-      _StorageProvider.webDav => CloudKind.webdav,
-      _StorageProvider.sftp => CloudKind.sftp,
-      _StorageProvider.s3 => CloudKind.s3,
-      _StorageProvider.local => CloudKind.googleDrive,
-    };
-
-    if (!_isConnected(_selected)) {
-      await _toggleConnection(_selected);
-      if (!_isConnected(_selected)) return;
-    }
-
-    if (!mounted) return;
-    // Step 1 — let the user pick the destination folder on the provider.
-    final folder = await Navigator.of(context).push<CloudSelectedFolder?>(
-      MaterialPageRoute<CloudSelectedFolder?>(
-        builder: (_) => CloudBrowserPage(
-          cloudType: cloudKind,
-          mode: CloudBrowserMode.selectFolder,
-        ),
-        fullscreenDialog: true,
-      ),
-    );
-    if (!mounted || folder == null) return;
-
-    // Step 2 — open the create form bound to that cloud folder so the user can
-    // set a name/password and finish creating the vault on the provider.
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => CreateDatabasePage(
-          onAdded: widget.onOpenVault,
-          cloudTarget: CloudCreateTarget(
-            kind: cloudKind,
-            folderId: folder.id,
-            folderName: folder.displayPath,
-          ),
-        ),
-        fullscreenDialog: true,
-      ),
-    );
-  }
-
-  Future<void> _openVault() async {
-    if (_selected == _StorageProvider.local) {
-      await _pickLocalFile();
-    } else {
-      await _openCloudBrowserForOpen();
-    }
-  }
-
-  Future<void> _pickLocalFile() async {
-    final registry = ref.read(databaseRegistryProvider.notifier);
-
-    // Default to the same directory used when creating a local database.
-    String? initialDirectory;
-    try {
-      final dir = await getApplicationDocumentsDirectory();
-      initialDirectory = dir.path;
-    } catch (_) {}
-
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const ['kdbx', 'kdb'],
-      initialDirectory: initialDirectory,
-    );
-    if (result == null || result.files.isEmpty) return;
-
-    final path = result.files.single.path;
-    if (path == null) return;
-
-    final filename = result.files.single.name;
-    final nickname = p.basenameWithoutExtension(filename);
-
-    final added = await registry.addDatabase(
-      nickname: nickname,
-      databasePath: path,
-      storageType: 'local',
-    );
-    widget.onOpenVault(added);
-  }
-
-  Future<void> _openCloudBrowserForOpen() async {
-    final cloudKind = switch (_selected) {
-      _StorageProvider.googleDrive => CloudKind.googleDrive,
-      _StorageProvider.dropbox => CloudKind.dropbox,
-      _StorageProvider.oneDrive => CloudKind.oneDrive,
-      _StorageProvider.webDav => CloudKind.webdav,
-      _StorageProvider.sftp => CloudKind.sftp,
-      _StorageProvider.s3 => CloudKind.s3,
-      _StorageProvider.local => CloudKind.googleDrive,
-    };
-
-    if (!_isConnected(_selected)) {
-      await _toggleConnection(_selected);
-      if (!_isConnected(_selected)) return;
-    }
-
-    if (!mounted) return;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => CloudBrowserPage(
-          cloudType: cloudKind,
-          mode: CloudBrowserMode.selectVaultFile,
-          onAdded: widget.onOpenVault,
-        ),
-        fullscreenDialog: true,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final connected = _isConnected(_selected);
-    final configured = _isConfigured(_selected);
-    final email = _connectedEmail(_selected);
-
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _pickerCardBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Quick Access',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: _pickerInk,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-                // TODO: Re-enable when cloud services modal is stable.
-                // _CloudServicesEntryButton(
-                //   onTap: () => showCloudServicesModal(context),
-                // ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final tabWidth = (constraints.maxWidth - 16) / 3;
-                return Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _StorageProvider.values.map((prov) {
-                    final isActive = prov == _selected;
-
-                    return SizedBox(
-                      width: tabWidth,
-                      child: _ProviderTab(
-                        provider: prov,
-                        isActive: isActive,
-                        isConfigured: _isConfigured(prov),
-                        onTap: () => setState(() => _selected = prov),
-                      ),
-                    );
-                  }).toList(),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (_selected != _StorageProvider.local) ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: _ConnectionStatusRow(
-                provider: _selected,
-                connected: connected,
-                configured: configured,
-                email: email,
-                busy: _busy,
-                onToggle: configured
-                    ? () => _toggleConnection(_selected)
-                    : null,
-              ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-            child: KeyedSubtree(
-              key: widget.actionsKey,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _QuickActionButton(
-                      icon: Icons.add_rounded,
-                      label: 'Create Vault',
-                      onTap: (_selected == _StorageProvider.local || connected)
-                          ? _createVault
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _QuickActionButton(
-                      icon: Icons.folder_open_rounded,
-                      label: 'Open Vault',
-                      onTap: (_selected == _StorageProvider.local || connected)
-                          ? _openVault
-                          : null,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProviderTab extends StatelessWidget {
-  const _ProviderTab({
-    required this.provider,
-    required this.isActive,
-    required this.isConfigured,
-    required this.onTap,
-  });
-
-  final _StorageProvider provider;
-  final bool isActive;
-  final bool isConfigured;
-
-  final VoidCallback onTap;
-
-  (String asset, String label) get _providerInfo => switch (provider) {
-    _StorageProvider.local => ('assets/images/dir.png', 'Local'),
-    _StorageProvider.googleDrive => ('assets/images/google-drive.png', 'Drive'),
-    _StorageProvider.dropbox => ('assets/images/dropbox.png', 'Dropbox'),
-    _StorageProvider.oneDrive => ('assets/images/onedrive.png', 'OneDrive'),
-    _StorageProvider.webDav => ('assets/images/webdav.png', 'WebDAV'),
-    _StorageProvider.sftp => ('assets/images/sftp.png', 'SFTP'),
-    _StorageProvider.s3 => ('assets/images/aws-s3-icon.png', 'Amazon S3'),
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final (asset, label) = _providerInfo;
-    final dimmed = !isConfigured;
-    final opacity = dimmed ? 0.45 : 1.0;
-
-    return Opacity(
-      opacity: opacity,
-      child: GestureDetector(
-        onTap: !isConfigured ? null : onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          height: 78,
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
-          decoration: BoxDecoration(
-            color: isActive
-                ? _pickerInk.withValues(alpha: 0.07)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: isActive
-                  ? _pickerInk.withValues(alpha: 0.2)
-                  : Colors.transparent,
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Image.asset(asset, width: 32, height: 32),
-              const SizedBox(height: 6),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                softWrap: false,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: isActive ? _pickerInk : _pickerMuted,
-                  fontSize: 11,
-                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ConnectionStatusRow extends StatelessWidget {
-  const _ConnectionStatusRow({
-    required this.provider,
-    required this.connected,
-    required this.configured,
-    required this.email,
-    required this.busy,
-    required this.onToggle,
-  });
-
-  final _StorageProvider provider;
-  final bool connected;
-  final bool configured;
-  final String? email;
-  final bool busy;
-  final VoidCallback? onToggle;
-
-  String get _providerLabel => switch (provider) {
-    _StorageProvider.googleDrive => 'Google Drive',
-    _StorageProvider.dropbox => 'Dropbox',
-    _StorageProvider.oneDrive => 'OneDrive',
-    _StorageProvider.webDav => 'WebDAV',
-    _StorageProvider.sftp => 'SFTP',
-    _StorageProvider.s3 => 'Amazon S3',
-    _StorageProvider.local => 'Local',
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    if (!configured) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFFF8E1),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(
-          children: [
-            const Icon(
-              Icons.info_outline_rounded,
-              size: 16,
-              color: Color(0xFFF59E0B),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                '$_providerLabel is not configured.',
-                style: const TextStyle(
-                  color: Color(0xFF92400E),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: connected ? const Color(0xFFECFDF5) : const Color(0xFFF4F9FA),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: connected ? const Color(0xFF6EE7B7) : _pickerCardBorder,
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: connected
-                  ? const Color(0xFF10B981)
-                  : _pickerMuted.withValues(alpha: 0.4),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  connected ? 'Connected' : 'Not connected',
-                  style: TextStyle(
-                    color: connected ? const Color(0xFF065F46) : _pickerMuted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (connected && email != null && email!.isNotEmpty)
-                  Text(
-                    email!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: const Color(0xFF065F46).withValues(alpha: 0.7),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            height: 30,
-            child: TextButton(
-              onPressed: busy ? null : onToggle,
-              style: TextButton.styleFrom(
-                backgroundColor: connected ? Colors.white : _pickerInk,
-                foregroundColor: connected ? _pickerMuted : Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  side: connected
-                      ? BorderSide(color: _pickerCardBorder)
-                      : BorderSide.none,
-                ),
-                textStyle: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              child: busy
-                  ? SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 1.8,
-                        valueColor: AlwaysStoppedAnimation(
-                          connected ? _pickerMuted : Colors.white,
-                        ),
-                      ),
-                    )
-                  : Text(connected ? 'Disconnect' : 'Connect'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// TODO: Re-enable when cloud services modal is stable.
-// class _CloudServicesEntryButton extends StatelessWidget {
-//   const _CloudServicesEntryButton({required this.onTap});
-//
-//   final VoidCallback onTap;
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return InkWell(
-//       onTap: onTap,
-//       borderRadius: BorderRadius.circular(9),
-//       child: Container(
-//         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-//         decoration: BoxDecoration(
-//           color: _pickerInk.withValues(alpha: 0.06),
-//           borderRadius: BorderRadius.circular(9),
-//           border: Border.all(color: _pickerCardBorder),
-//         ),
-//         child: const Row(
-//           mainAxisSize: MainAxisSize.min,
-//           children: [
-//             Icon(Icons.cloud_sync_rounded, size: 15, color: _pickerInk),
-//             SizedBox(width: 5),
-//             Text(
-//               'Manage',
-//               style: TextStyle(
-//                 color: _pickerInk,
-//                 fontSize: 12,
-//                 fontWeight: FontWeight.w700,
-//               ),
-//             ),
-//           ],
-//         ),
-//       ),
-//     );
-//   }
-// }
-
-class _QuickActionButton extends StatelessWidget {
-  const _QuickActionButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = onTap != null;
-
-    return Opacity(
-      opacity: enabled ? 1.0 : 0.45,
-      child: Material(
-        color: enabled ? _pickerInk : _pickerInk.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: Container(
-            height: 44,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 18, color: Colors.white),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
         ),
@@ -1674,12 +1145,7 @@ class _VaultTile extends StatelessWidget {
                 borderRadius: radius,
                 onTap: onTap,
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    grouped ? 14 : 14,
-                    grouped ? 13 : 12,
-                    8,
-                    grouped ? 13 : 12,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
@@ -1695,30 +1161,33 @@ class _VaultTile extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Wrap(
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 6,
-                              runSpacing: 2,
+                            Row(
                               children: [
-                                Text(
-                                  record.nickname,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.titleSmall
-                                      ?.copyWith(
-                                        color: const Color(0xFF0B1F26),
-                                        fontWeight: FontWeight.w700,
-                                        height: 1.2,
-                                      ),
+                                Flexible(
+                                  child: Text(
+                                    record.nickname,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(
+                                          color: const Color(0xFF0B1F26),
+                                          fontWeight: FontWeight.w700,
+                                          height: 1.2,
+                                        ),
+                                  ),
                                 ),
-                                if (record.isDefaultStartup)
+                                if (record.isDefaultStartup) ...[
+                                  const SizedBox(width: 6),
                                   const _DefaultStartupChip(),
+                                ],
                               ],
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 3),
                             Text(
-                              _locationLabel(record),
-                              maxLines: 2,
+                              _vaultSubtitle(record),
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: Theme.of(context).textTheme.bodySmall
                                   ?.copyWith(
@@ -1731,50 +1200,13 @@ class _VaultTile extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 102,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _formatVaultCreatedDate(record.addedAt),
-                              textAlign: TextAlign.right,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    color: _pickerMuted,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.2,
-                                  ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              _formatVaultCreatedTime(record.addedAt),
-                              textAlign: TextAlign.right,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    color: _pickerMuted,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w500,
-                                    height: 1.2,
-                                  ),
-                            ),
-                          ],
-                        ),
-                      ),
                     ],
                   ),
                 ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(0, 8, 10, 8),
+              padding: const EdgeInsets.only(right: 6),
               child: _VaultItemMenu(
                 isDefault: record.isDefaultStartup,
                 onSetDefault: onSetDefault,
@@ -1787,7 +1219,7 @@ class _VaultTile extends StatelessWidget {
         ),
         if (showDivider)
           const Padding(
-            padding: EdgeInsets.only(left: 70),
+            padding: EdgeInsets.symmetric(horizontal: 14),
             child: Divider(height: 1, thickness: 1, color: Color(0xFFE8EEF2)),
           ),
       ],
@@ -1891,20 +1323,20 @@ class _DatabaseTypeBadge extends StatelessWidget {
       _ => ('assets/images/dir.png', const Color(0xFFF3F4F6)),
     };
     return SizedBox(
-      width: 44,
-      height: 44,
+      width: 40,
+      height: 40,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
               color: bg,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
             ),
             alignment: Alignment.center,
-            child: Image.asset(asset, width: 22, height: 22),
+            child: Image.asset(asset, width: 20, height: 20),
           ),
           if (healthBadge != null)
             Positioned(right: -4, bottom: -4, child: healthBadge!),
@@ -1920,7 +1352,7 @@ class _DefaultStartupChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: _defaultBadgeBg,
         borderRadius: BorderRadius.circular(999),
@@ -1928,14 +1360,15 @@ class _DefaultStartupChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.star_rounded, size: 12, color: _defaultBadgeFg),
-          const SizedBox(width: 3),
+          const Icon(Icons.star_rounded, size: 11, color: _defaultBadgeFg),
+          const SizedBox(width: 2),
           Text(
             'Default',
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
               color: _defaultBadgeFg,
               fontWeight: FontWeight.w700,
               fontSize: 10,
+              height: 1.1,
             ),
           ),
         ],
@@ -1989,7 +1422,7 @@ class _VaultItemMenu extends StatelessWidget {
             value: 'default',
             child: Row(
               children: [
-                Icon(Icons.star_outline_rounded, size: 18, color: _pickerInk),
+                const VaultMenuSetDefaultSvgIcon(size: 20),
                 const SizedBox(width: 10),
                 Text(
                   'Set default',
@@ -2006,7 +1439,7 @@ class _VaultItemMenu extends StatelessWidget {
           value: 'saveAs',
           child: Row(
             children: [
-              Icon(Icons.save_alt_rounded, size: 18, color: _pickerInk),
+              const VaultMenuSaveAsSvgIcon(size: 20),
               const SizedBox(width: 10),
               Text(
                 'Save As',
@@ -2023,7 +1456,7 @@ class _VaultItemMenu extends StatelessWidget {
           value: 'duplicate',
           child: Row(
             children: [
-              Icon(Icons.copy_rounded, size: 18, color: _pickerInk),
+              const VaultMenuDuplicateSvgIcon(size: 20),
               const SizedBox(width: 10),
               Text(
                 'Duplicate',
@@ -2040,11 +1473,7 @@ class _VaultItemMenu extends StatelessWidget {
           value: 'remove',
           child: Row(
             children: [
-              Icon(
-                Icons.delete_outline_rounded,
-                size: 18,
-                color: Color(0xFFEF4444),
-              ),
+              const VaultMenuDeleteSvgIcon(size: 20),
               const SizedBox(width: 10),
               Text(
                 'Remove',
@@ -2058,18 +1487,15 @@ class _VaultItemMenu extends StatelessWidget {
           ),
         ),
       ],
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: _pickerBackground,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: _menuBorder),
-        ),
-        child: const Icon(
-          Icons.more_vert_rounded,
-          size: 22,
-          color: _pickerMuted,
+      child: const SizedBox(
+        width: 36,
+        height: 36,
+        child: Center(
+          child: Icon(
+            Icons.more_vert_rounded,
+            size: 20,
+            color: _pickerMuted,
+          ),
         ),
       ),
     );
@@ -2142,40 +1568,17 @@ String _storageSearchLabel(String storageType) {
   }
 }
 
-String _locationLabel(DatabaseRecord record) {
-  switch (record.storageType) {
-    case 'googleDrive':
-      return 'Google Drive';
-    case 'dropbox':
-      return 'Dropbox';
-    case 'oneDrive':
-      return 'OneDrive';
-    case 'webdav':
-      return 'WebDAV';
-    case 'sftp':
-      return 'SFTP';
-    case 's3':
-      return 'Amazon S3';
-    default:
-      return _shortenPath(record.databasePath);
+String _vaultSubtitle(DatabaseRecord record) {
+  final storage = _storageSearchLabel(record.storageType);
+  final fileName = _visibleFileSearchLabel(record);
+  final date = _formatShortDate(record.lastOpenedAt ?? record.addedAt);
+  if (fileName.isEmpty) {
+    return '$storage · $date';
   }
+  return '$storage · $fileName · $date';
 }
 
-String _shortenPath(String path) {
-  const maxLen = 52;
-  if (path.length <= maxLen) return path;
-  final home =
-      Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? '';
-  final shortened = home.isNotEmpty ? path.replaceFirst(home, '~') : path;
-  if (shortened.length <= maxLen) return shortened;
-  final segs = shortened.split(RegExp(r'[/]'));
-  if (segs.length > 3) {
-    return '${segs.first}/…/${segs[segs.length - 2]}/${segs.last}';
-  }
-  return '…${shortened.substring(shortened.length - maxLen + 1)}';
-}
-
-String _formatVaultCreatedDate(DateTime value) {
+String _formatShortDate(DateTime value) {
   const months = <String>[
     'Jan',
     'Feb',
@@ -2190,18 +1593,7 @@ String _formatVaultCreatedDate(DateTime value) {
     'Nov',
     'Dec',
   ];
-  final month = months[value.month - 1];
-  final day = value.day.toString().padLeft(2, '0');
-  return '$month $day, ${value.year}';
-}
-
-String _formatVaultCreatedTime(DateTime value) {
-  var hour = value.hour;
-  final minute = value.minute.toString().padLeft(2, '0');
-  final isPm = hour >= 12;
-  final h12 = hour % 12 == 0 ? 12 : hour % 12;
-  final period = isPm ? 'PM' : 'AM';
-  return '$h12:$minute $period';
+  return '${months[value.month - 1]} ${value.day}';
 }
 
 // ── Database health dialog ────────────────────────────────────────────────────
@@ -2390,6 +1782,568 @@ class _DatabaseHealthIssueDialog extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+// ── Storage filter pills ──────────────────────────────────────────────────────
+
+class _VaultFilterRow extends StatelessWidget {
+  const _VaultFilterRow({
+    required this.selected,
+    required this.totalCount,
+    required this.localCount,
+    required this.cloudCount,
+    required this.onSelected,
+  });
+
+  final _VaultStorageFilter selected;
+  final int totalCount;
+  final int localCount;
+  final int cloudCount;
+  final ValueChanged<_VaultStorageFilter> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        _FilterChipPill(
+          label: 'All ($totalCount)',
+          selected: selected == _VaultStorageFilter.all,
+          onTap: () => onSelected(_VaultStorageFilter.all),
+        ),
+        const SizedBox(width: 8),
+        _FilterChipPill(
+          label: 'Local ($localCount)',
+          selected: selected == _VaultStorageFilter.local,
+          onTap: () => onSelected(_VaultStorageFilter.local),
+        ),
+        const SizedBox(width: 8),
+        _FilterChipPill(
+          label: 'Cloud ($cloudCount)',
+          selected: selected == _VaultStorageFilter.cloud,
+          onTap: () => onSelected(_VaultStorageFilter.cloud),
+        ),
+      ],
+    );
+  }
+}
+
+class _FilterChipPill extends StatelessWidget {
+  const _FilterChipPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? _pickerInk : Colors.white,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected ? _pickerInk : _pickerCardBorder,
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: selected ? Colors.white : _pickerMuted,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Vault statistics strip ────────────────────────────────────────────────────
+
+class _VaultStatsStrip extends StatelessWidget {
+  const _VaultStatsStrip({
+    required this.totalCount,
+    required this.localCount,
+    required this.cloudCount,
+    required this.issueCount,
+    required this.isRefreshing,
+    required this.onRefreshHealth,
+  });
+
+  final int totalCount;
+  final int localCount;
+  final int cloudCount;
+  final int issueCount;
+  final bool isRefreshing;
+  final Future<void> Function()? onRefreshHealth;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          _StatItem(
+            icon: Icons.inventory_2_outlined,
+            iconColor: lumenPassBlue,
+            text: '$totalCount ${totalCount == 1 ? 'Vault' : 'Vaults'}',
+          ),
+          const SizedBox(width: 14),
+          _StatItem(
+            icon: Icons.smartphone_rounded,
+            iconColor: _pickerMuted,
+            text: '$localCount Local',
+          ),
+          const SizedBox(width: 14),
+          _StatItem(
+            icon: Icons.cloud_outlined,
+            iconColor: _pickerMuted,
+            text: '$cloudCount Cloud',
+          ),
+          if (totalCount > 0 && issueCount > 0 && !isRefreshing) ...[
+            const Spacer(),
+            _StatItem(
+              icon: Icons.warning_amber_rounded,
+              iconColor: const Color(0xFFD97706),
+              text: '$issueCount ${issueCount == 1 ? 'Issue' : 'Issues'}',
+              textColor: const Color(0xFFD97706),
+              onTap: onRefreshHealth == null
+                  ? null
+                  : () => unawaited(onRefreshHealth!()),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _StatItem extends StatelessWidget {
+  const _StatItem({
+    required this.icon,
+    required this.iconColor,
+    required this.text,
+    this.textColor,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String text;
+  final Color? textColor;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 15, color: iconColor),
+        const SizedBox(width: 5),
+        Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: textColor ?? _pickerMuted,
+          ),
+        ),
+      ],
+    );
+
+    if (onTap == null) return row;
+
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: row,
+    );
+  }
+}
+
+// ── Shared section card with tinted header ────────────────────────────────────
+
+class _PickerSectionCard extends StatelessWidget {
+  const _PickerSectionCard({
+    required this.icon,
+    required this.title,
+    required this.child,
+    this.trailing,
+    this.isSecondary = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final Widget child;
+  final Widget? trailing;
+  final bool isSecondary;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(_pickerCardRadius);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: radius,
+        border: Border.all(color: _pickerCardBorder),
+        boxShadow: _pickerCardShadows,
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              decoration: BoxDecoration(
+                color: isSecondary
+                    ? const Color(0xFFF1F5F8)
+                    : _pickerCardHeaderBg,
+                border: isSecondary
+                    ? const Border(
+                        bottom: BorderSide(color: _pickerCardBorder, width: 1),
+                      )
+                    : null,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: 15,
+                    color: isSecondary ? _pickerMuted : Colors.white,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: isSecondary ? _pickerInk : Colors.white,
+                        letterSpacing: 0.1,
+                      ),
+                    ),
+                  ),
+                  if (trailing != null) ...[
+                    const SizedBox(width: 8),
+                    trailing!,
+                  ],
+                ],
+              ),
+            ),
+            child,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── KeePass compatibility & supported cloud storage card ──────────────────────
+
+class _VaultAboutCard extends StatelessWidget {
+  const _VaultAboutCard();
+
+  static const _providers = <(String, String)>[
+    ('Local', 'assets/images/dir.png'),
+    ('Google Drive', 'assets/images/google-drive.png'),
+    ('Dropbox', 'assets/images/dropbox.png'),
+    ('OneDrive', 'assets/images/onedrive.png'),
+    ('WebDAV', 'assets/images/webdav.png'),
+    ('SFTP', 'assets/images/sftp.png'),
+    ('Amazon S3', 'assets/images/aws-s3-icon.png'),
+  ];
+
+  static const _platforms = <(String, IconData, Color)>[
+    ('macOS', TablerIcons.brand_apple, Color(0xFF1D1D1F)),
+    ('Windows', TablerIcons.brand_windows, Color(0xFF0078D4)),
+    ('Linux', TablerIcons.brand_ubuntu, Color(0xFFE95420)),
+    ('iOS', TablerIcons.brand_apple, Color(0xFF1D1D1F)),
+    ('Android', TablerIcons.brand_android, Color(0xFF2E9E5B)),
+  ];
+
+  static const _extensions = <(String, IconData, Color)>[
+    ('Chrome', TablerIcons.brand_chrome, Color(0xFF4285F4)),
+    ('Edge', TablerIcons.brand_edge, Color(0xFF0078D7)),
+    ('Firefox', TablerIcons.brand_firefox, Color(0xFFFF7139)),
+    ('Safari', TablerIcons.brand_safari, Color(0xFF006CFF)),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return _PickerSectionCard(
+      icon: Icons.verified_user_outlined,
+      title: 'KeePass Compatible (.kdbx)',
+      isSecondary: true,
+      trailing: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: _pickerCardBorder),
+        ),
+        child: const Text(
+          'KDBX 3.x / 4.x',
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: _pickerMuted,
+          ),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'AES-256 / ChaCha20 · Argon2id encryption. Your vaults use the open KeePass database standard—offline-first with zero lock-in, compatible with KeePassXC, KeePassDX, and other KeePass clients.',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: _pickerMuted,
+                height: 1.45,
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Divider(height: 1, color: _pickerCardBorder),
+            ),
+            const Text(
+              'Supported Cloud & Storage',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: _pickerInk,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _providers
+                  .map(
+                    (item) => _AboutChip(
+                      leading: Image.asset(
+                        item.$2,
+                        width: 15,
+                        height: 15,
+                        fit: BoxFit.contain,
+                      ),
+                      label: item.$1,
+                    ),
+                  )
+                  .toList(),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Divider(height: 1, color: _pickerCardBorder),
+            ),
+            const Text(
+              'Supported Platforms',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: _pickerInk,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _platforms
+                  .map(
+                    (item) => _AboutChip(
+                      leading: Icon(item.$2, size: 15, color: item.$3),
+                      label: item.$1,
+                    ),
+                  )
+                  .toList(),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Divider(height: 1, color: _pickerCardBorder),
+            ),
+            const Text(
+              'Browser Extensions',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: _pickerInk,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _extensions
+                  .map(
+                    (item) => _AboutChip(
+                      leading: Icon(item.$2, size: 15, color: item.$3),
+                      label: item.$1,
+                    ),
+                  )
+                  .toList(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AboutChip extends StatelessWidget {
+  const _AboutChip({required this.leading, required this.label});
+
+  final Widget leading;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: _pickerBackground,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: _pickerCardBorder),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          leading,
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: _pickerInk,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── App info & GitHub footer ──────────────────────────────────────────────────
+
+class _VaultAppInfoFooter extends StatelessWidget {
+  const _VaultAppInfoFooter({
+    required this.runtimeInfo,
+    required this.onOpenGitHub,
+  });
+
+  final AppRuntimeInfo? runtimeInfo;
+  final VoidCallback onOpenGitHub;
+
+  @override
+  Widget build(BuildContext context) {
+    final version = runtimeInfo?.version.isNotEmpty == true
+        ? runtimeInfo!.version
+        : '1.1.0';
+    final buildNumber = runtimeInfo?.buildNumber.isNotEmpty == true
+        ? runtimeInfo!.buildNumber
+        : '10';
+
+    return _PickerSectionCard(
+      icon: Icons.info_outline_rounded,
+      title: 'App Information',
+      isSecondary: true,
+      trailing: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: _pickerCardBorder),
+        ),
+        child: const Text(
+          'Apache-2.0',
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: _pickerMuted,
+          ),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Version $version · Build $buildNumber',
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: _pickerInk,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Material(
+              color: _pickerBackground,
+              borderRadius: BorderRadius.circular(10),
+              child: InkWell(
+                onTap: onOpenGitHub,
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: _pickerCardBorder),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(
+                        TablerIcons.brand_github,
+                        size: 17,
+                        color: _pickerInk,
+                      ),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'github.com/lumenpass/lumenpass',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: _pickerInk,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.open_in_new_rounded,
+                        size: 15,
+                        color: _pickerMuted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

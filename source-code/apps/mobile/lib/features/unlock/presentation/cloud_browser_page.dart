@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import '../../../core/services/cloud_database_service.dart';
 import '../../../core/services/cloud_vault_cache.dart';
 import '../application/database_registry.dart';
+import 'add_vault_sheet.dart';
 
 /// Which cloud provider to browse.
 enum CloudKind { googleDrive, dropbox, oneDrive, webdav, sftp, s3 }
@@ -43,6 +44,7 @@ class CloudBrowserPage extends ConsumerStatefulWidget {
     required this.cloudType,
     required this.mode,
     this.onAdded,
+    this.allowCreate = true,
   });
 
   final CloudKind cloudType;
@@ -50,6 +52,10 @@ class CloudBrowserPage extends ConsumerStatefulWidget {
 
   /// Required for [CloudBrowserMode.selectVaultFile].
   final void Function(DatabaseRecord)? onAdded;
+
+  /// When true in [CloudBrowserMode.selectVaultFile], shows a "New" action to
+  /// create a new `.kdbx` vault directly inside the currently browsed folder.
+  final bool allowCreate;
 
   @override
   ConsumerState<CloudBrowserPage> createState() => _CloudBrowserPageState();
@@ -88,6 +94,9 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
       };
 
   bool get _folderMode => widget.mode == CloudBrowserMode.selectFolder;
+
+  bool get _canCreateHere =>
+      !_folderMode && widget.allowCreate && widget.onAdded != null;
 
   @override
   void initState() {
@@ -398,6 +407,36 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
     Navigator.of(context).pop(selected);
   }
 
+  void _createVaultInCurrentFolder() {
+    final onAdded = widget.onAdded;
+    if (onAdded == null) return;
+
+    final folderId = _currentPath;
+    final folderName = _breadcrumb.isEmpty
+        ? '/ (root)'
+        : _breadcrumb.map((f) => f.name).join('/');
+    final navigator = Navigator.of(context);
+
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => CreateDatabasePage(
+          cloudTarget: CloudCreateTarget(
+            kind: widget.cloudType,
+            folderId: folderId,
+            folderName: folderName,
+          ),
+          onAdded: (record) {
+            if (navigator.canPop()) {
+              navigator.pop();
+            }
+            onAdded(record);
+          },
+        ),
+        fullscreenDialog: true,
+      ),
+    );
+  }
+
   Widget _buildTopPanel(BuildContext context) {
     final topInset = MediaQuery.of(context).padding.top;
     final accountEmail = switch (widget.cloudType) {
@@ -476,6 +515,44 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                   ],
                 ),
               ),
+              if (_canCreateHere) ...[
+                Material(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(10),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: _loading || _importing
+                        ? null
+                        : _createVaultInCurrentFolder,
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.add_rounded,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                          SizedBox(width: 4),
+                          Text(
+                            'New',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
               _HeaderActionButton(
                 icon: Icons.refresh_rounded,
                 onTap: _loading || _importing ? null : _loadEntries,
@@ -586,12 +663,46 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
           Padding(
             padding: const EdgeInsets.only(top: 60),
             child: Center(
-              child: Text(
-                _folderMode
-                    ? 'No subfolders here.\nUse "Select Path" to choose this level.'
-                    : 'No supported vaults found here.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: _kMuted, fontSize: 13, height: 1.4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _folderMode
+                        ? 'No subfolders here.\nUse "Select Path" to choose this level.'
+                        : 'No supported vaults found here.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: _kMuted,
+                      fontSize: 13,
+                      height: 1.4,
+                    ),
+                  ),
+                  if (_canCreateHere && _query.trim().isEmpty) ...[
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: _createVaultInCurrentFolder,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _kInk,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text(
+                        'Create New Vault Here',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ),

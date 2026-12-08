@@ -1,14 +1,12 @@
 import 'dart:async';
 import 'dart:developer' as developer;
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:path/path.dart' as p;
@@ -18,10 +16,12 @@ import '../../../core/repository/providers.dart';
 import '../../../core/repository/vault_write_scheduler_provider.dart';
 import '../../../core/services/app_runtime_info.dart';
 import '../../../core/services/cloud_sync_service.dart';
+import '../../../core/services/cloud_vault_cache.dart';
 import '../../../core/services/release_api_client.dart';
 
 import '../../../core/ui/app_snack_bar.dart';
-import '../../../core/ui/floating_glass_search_bar.dart';
+import '../../../core/ui/app_svg_icons.dart';
+import '../../../core/ui/lumenpass_wordmark.dart';
 
 import '../../unlock/application/database_registry.dart';
 import '../../autofill/presentation/autofill_reminder_sheet.dart';
@@ -54,10 +54,21 @@ const _homeInk = Color(0xFF0A3B48);
 const _homeText = Color(0xFF163640);
 const _homeMuted = Color(0xFF6B858D);
 const _homeBorder = Color(0xFFE3EAF0);
-const _floatingHeaderTopInset = 10.0;
-const _floatingHeaderHeight = 68.0;
-const _floatingHeaderContentTopPadding =
-    _floatingHeaderTopInset + _floatingHeaderHeight + 14.0;
+const _homeCardRadius = 12.0;
+const _homeCardHeaderBg = _homeInk;
+const _homeCardShadows = <BoxShadow>[
+  BoxShadow(
+    color: Color(0x100A3B48),
+    blurRadius: 14,
+    offset: Offset(0, 4),
+  ),
+  BoxShadow(
+    color: Color(0x08000000),
+    blurRadius: 4,
+    offset: Offset(0, 1),
+  ),
+];
+const _floatingHeaderContentTopPadding = 74.0;
 const _homeContentBottomPadding = 96.0;
 
 bool _entryIsLoginOrSecureNote(KdbxEntry entry) {
@@ -65,12 +76,32 @@ bool _entryIsLoginOrSecureNote(KdbxEntry entry) {
   return t == VaultItemType.login || t == VaultItemType.secureNote;
 }
 
-void _openUnlockForVault(BuildContext context, DatabaseRecord record) {
+void _openUnlockForVault(
+  BuildContext context,
+  DatabaseRecord record, {
+  bool autoTriggerQuickUnlock = true,
+}) {
   final navigator = Navigator.of(context);
   navigator.pushNamedAndRemoveUntil(Routes.vaults, (route) => false);
   navigator.push(
-    MaterialPageRoute<void>(builder: (_) => UnlockVaultScreen(record: record)),
+    MaterialPageRoute<void>(
+      builder: (_) => UnlockVaultScreen(
+        record: record,
+        allowPersistentAutoUnlock: false,
+        autoTriggerQuickUnlock: autoTriggerQuickUnlock,
+      ),
+    ),
   );
+}
+
+Future<void> _clearPersistentUnlockForRecord(
+  WidgetRef ref,
+  DatabaseRecord? record,
+) async {
+  if (record == null) return;
+  final svc = ref.read(vaultUnlockServiceProvider);
+  final vaultId = await resolvedVaultUnlockId(record, svc);
+  await svc.clearPersistentUnlock(vaultId);
 }
 
 void _clearActiveVaultSession(WidgetRef ref) {
@@ -179,7 +210,21 @@ String _vaultStorageIconAsset(String storageType) {
     'dropbox' => 'assets/images/dropbox.png',
     'oneDrive' => 'assets/images/onedrive.png',
     'webdav' => 'assets/images/webdav.png',
+    'sftp' => 'assets/images/sftp.png',
+    's3' => 'assets/images/aws-s3-icon.png',
     _ => 'assets/images/dir.png',
+  };
+}
+
+String _vaultStorageLabel(String storageType) {
+  return switch (storageType) {
+    'googleDrive' => 'Google Drive',
+    'dropbox' => 'Dropbox',
+    'oneDrive' => 'OneDrive',
+    'webdav' => 'WebDAV',
+    'sftp' => 'SFTP',
+    's3' => 'Amazon S3',
+    _ => 'Local',
   };
 }
 
@@ -298,72 +343,103 @@ Future<void> _confirmLockVault(BuildContext context, WidgetRef ref) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 22),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Lock vault?',
-              style: Theme.of(ctx).textTheme.headlineSmall?.copyWith(
-                color: const Color(0xFF0B1F26),
-                fontWeight: FontWeight.w700,
-                fontSize: 22,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'You will need your master password to open this vault again.',
-              style: Theme.of(ctx).textTheme.bodyLarge?.copyWith(
-                color: const Color(0xFF243047),
-                fontSize: 14,
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 22),
-            Row(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
+      clipBehavior: Clip.antiAlias,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+            color: _homeInk,
+            child: const Row(
               children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.of(ctx).pop(false),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: _homeInk,
-                      side: const BorderSide(color: Color(0xFFD1DEE5)),
-                      minimumSize: const Size.fromHeight(48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    child: const Text(
-                      'Cancel',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: () => Navigator.of(ctx).pop(true),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _homeInk,
-                      minimumSize: const Size.fromHeight(48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    child: const Text(
-                      'Lock',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
+                Icon(Icons.lock_outline_rounded, size: 18, color: Colors.white),
+                SizedBox(width: 9),
+                Text(
+                  'Lock vault?',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
                   ),
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'You will need your master password to open this vault again.',
+                  style: Theme.of(ctx).textTheme.bodyLarge?.copyWith(
+                    color: const Color(0xFF243047),
+                    fontSize: 13.5,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(ctx).pop(false),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _homeInk,
+                        side: const BorderSide(color: Color(0xFFD1DEE5)),
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                      ),
+                      child: const Text(
+                        'Cancel',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: () => Navigator.of(ctx).pop(true),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _homeInk,
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 8,
+                        ),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                      ),
+                      child: const Text(
+                        'Lock',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     ),
   );
@@ -377,13 +453,19 @@ Future<void> _confirmLockVault(BuildContext context, WidgetRef ref) async {
   if (!context.mounted) return;
   await _flushCloudSyncBeforeLock(context, lockedRecord);
   if (!context.mounted) return;
+  await _clearPersistentUnlockForRecord(ref, lockedRecord);
+  if (!context.mounted) return;
 
   _clearActiveVaultSession(ref);
 
   if (!context.mounted) return;
 
   if (lockedRecord != null) {
-    _openUnlockForVault(context, lockedRecord);
+    _openUnlockForVault(
+      context,
+      lockedRecord,
+      autoTriggerQuickUnlock: false,
+    );
     return;
   }
 
@@ -536,10 +618,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (!mounted) return;
     await _flushCloudSyncBeforeLock(context, lockedRecord);
     if (!mounted) return;
+    await _clearPersistentUnlockForRecord(ref, lockedRecord);
+    if (!mounted) return;
     _clearActiveVaultSession(ref);
 
     if (lockedRecord != null) {
-      _openUnlockForVault(context, lockedRecord);
+      _openUnlockForVault(
+        context,
+        lockedRecord,
+        autoTriggerQuickUnlock: false,
+      );
       return;
     }
 
@@ -694,9 +782,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
             if (tab != MobileHomeTab.profile)
               const Positioned(
-                left: 10,
-                right: 10,
-                top: _floatingHeaderTopInset,
+                left: 0,
+                right: 0,
+                top: 0,
                 child: _TopBar(),
               ),
             Positioned(
@@ -2709,7 +2797,7 @@ void _handleVaultMenuAction(
 
 PopupMenuItem<_VaultMenuAction> _vaultMenuItem(
   _VaultMenuAction value,
-  IconData icon,
+  Widget icon,
   String label, {
   bool enabled = true,
 }) {
@@ -2718,7 +2806,7 @@ PopupMenuItem<_VaultMenuAction> _vaultMenuItem(
     enabled: enabled,
     child: Row(
       children: [
-        Icon(icon, size: 20, color: enabled ? _homeInk : _homeMuted),
+        Opacity(opacity: enabled ? 1.0 : 0.45, child: icon),
         const SizedBox(width: 12),
         Expanded(
           child: Text(
@@ -2735,66 +2823,6 @@ PopupMenuItem<_VaultMenuAction> _vaultMenuItem(
   );
 }
 
-/// Paints a soft drop shadow that appears only *outside* a rounded-rect
-/// footprint. Uses [Canvas.drawShadow] with an opaque occluder so the shadow
-/// never bleeds through a translucent child (e.g. a glass surface).
-class _OuterShadow extends StatelessWidget {
-  const _OuterShadow({
-    required this.borderRadius,
-    required this.child,
-    this.color = const Color(0x2E0B2430),
-    this.elevation = 10,
-  });
-
-  final double borderRadius;
-  final Widget child;
-  final Color color;
-  final double elevation;
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _OuterShadowPainter(
-        borderRadius: borderRadius,
-        color: color,
-        elevation: elevation,
-      ),
-      child: child,
-    );
-  }
-}
-
-class _OuterShadowPainter extends CustomPainter {
-  _OuterShadowPainter({
-    required this.borderRadius,
-    required this.color,
-    required this.elevation,
-  });
-
-  final double borderRadius;
-  final Color color;
-  final double elevation;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(
-          Offset.zero & size,
-          Radius.circular(borderRadius),
-        ),
-      );
-    canvas.drawShadow(path, color, elevation, false);
-  }
-
-  @override
-  bool shouldRepaint(_OuterShadowPainter oldDelegate) {
-    return oldDelegate.borderRadius != borderRadius ||
-        oldDelegate.color != color ||
-        oldDelegate.elevation != elevation;
-  }
-}
-
 class _TopBar extends ConsumerWidget {
   const _TopBar();
 
@@ -2802,121 +2830,118 @@ class _TopBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final title = ref.watch(homeVaultTitleProvider);
     final storageType = ref.watch(homeVaultStorageTypeProvider);
+    final counts = ref.watch(homeQuickAccessCountsProvider);
     final vaultIconAsset = _vaultStorageIconAsset(storageType);
+    final storageLabel = _vaultStorageLabel(storageType);
+    final itemCountLabel =
+        '${counts.all} ${counts.all == 1 ? 'item' : 'items'}';
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth.isFinite
-            ? constraints.maxWidth
-            : MediaQuery.sizeOf(context).width - 20;
-
-        return _OuterShadow(
-          borderRadius: 22,
-          color: const Color(0xFF0B2430).withValues(alpha: 0.20),
-          elevation: 12,
-          child: GlassSurface(
-            height: _floatingHeaderHeight,
-            width: width,
-            borderRadius: 22,
-            tint: Colors.white.withValues(alpha: 0.38),
-            borderColor: Colors.white.withValues(alpha: 0.72),
-            blurSigma: 14,
-            highlightOpacity: 0.16,
-            quality: GlassQuality.premium,
-            thickness: 36,
-            chromaticAberration: 0.26,
-            lightIntensity: 0.5,
-            saturation: 1.24,
-            ambientStrength: 0.82,
-            shadowOpacity: 0,
-            shadowBlurRadius: 0,
-            shadowSpreadRadius: 0,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 58),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Image.asset(
-                          vaultIconAsset,
-                          width: 22,
-                          height: 22,
-                          fit: BoxFit.contain,
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            title,
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleLarge
-                                ?.copyWith(
-                                  color: const Color(0xFF0B1F26),
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 20,
-                                ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: PopupMenuButton<_VaultMenuAction>(
-                      tooltip: 'Menu',
-                      offset: const Offset(0, 56),
-                      color: Colors.white,
-                      elevation: 12,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      padding: EdgeInsets.zero,
-                      onSelected: (action) =>
-                          _handleVaultMenuAction(context, ref, action),
-                      itemBuilder: (context) => [
-                        _vaultMenuItem(
-                          _VaultMenuAction.addItem,
-                          Icons.add_rounded,
-                          'Add Item',
-                        ),
-                        _vaultMenuItem(
-                          _VaultMenuAction.generatePassword,
-                          Icons.key_outlined,
-                          'Generate Password',
-                        ),
-                        _vaultMenuItem(
-                          _VaultMenuAction.settings,
-                          Icons.settings_outlined,
-                          'Settings',
-                        ),
-                        _vaultMenuItem(
-                          _VaultMenuAction.switchVault,
-                          Icons.swap_horiz_rounded,
-                          'Switch Vault',
-                        ),
-                        _vaultMenuItem(
-                          _VaultMenuAction.lockVault,
-                          Icons.lock_outline_rounded,
-                          'Lock Vault',
-                        ),
-                      ],
-                      child: const _IconAction(
-                        icon: Icons.menu_rounded,
-                        semanticLabel: 'Menu',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+    return Container(
+      decoration: const BoxDecoration(
+        color: _homeBackground,
+        border: Border(
+          bottom: BorderSide(color: _homeBorder, width: 1),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Image.asset(
+              'assets/images/lumenpass-dark.png',
+              width: 34,
+              height: 34,
+              fit: BoxFit.cover,
             ),
           ),
-        );
-      },
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LumenPassWordmark(
+                  fontSize: 17,
+                  lumenColor: lumenPassInk,
+                  passColor: lumenPassBlue,
+                  suffix: ' - $title',
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Image.asset(
+                      vaultIconAsset,
+                      width: 13,
+                      height: 13,
+                      fit: BoxFit.contain,
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        '$storageLabel · $itemCountLabel',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontSize: 11.5,
+                          color: _homeMuted,
+                          fontWeight: FontWeight.w500,
+                          height: 1.2,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          PopupMenuButton<_VaultMenuAction>(
+            tooltip: 'Menu',
+            offset: const Offset(0, 44),
+            color: Colors.white,
+            elevation: 12,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            padding: EdgeInsets.zero,
+            onSelected: (action) =>
+                _handleVaultMenuAction(context, ref, action),
+            itemBuilder: (context) => [
+              _vaultMenuItem(
+                _VaultMenuAction.addItem,
+                const MenuAddItemSvgIcon(size: 20),
+                'Add Item',
+              ),
+              _vaultMenuItem(
+                _VaultMenuAction.generatePassword,
+                const MenuGeneratePasswordSvgIcon(size: 20),
+                'Generate Password',
+              ),
+              _vaultMenuItem(
+                _VaultMenuAction.settings,
+                const MenuSettingsSvgIcon(size: 20),
+                'Settings',
+              ),
+              _vaultMenuItem(
+                _VaultMenuAction.switchVault,
+                const MenuSwitchVaultSvgIcon(size: 20),
+                'Switch Vault',
+              ),
+              _vaultMenuItem(
+                _VaultMenuAction.lockVault,
+                const MenuLockVaultSvgIcon(size: 20),
+                'Lock Vault',
+              ),
+            ],
+            child: const _IconAction(
+              child: MenuGridIcon(size: 24),
+              semanticLabel: 'Menu',
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -3251,47 +3276,20 @@ class _QuickSwitchVaultTile extends StatelessWidget {
 }
 
 class _IconAction extends StatelessWidget {
-  const _IconAction({required this.icon, this.semanticLabel});
+  const _IconAction({required this.child, this.semanticLabel});
 
-  final IconData icon;
+  final Widget child;
   final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(24);
-
     return Semantics(
       button: true,
       label: semanticLabel,
       child: SizedBox(
-        width: 48,
-        height: 48,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF0B2430).withValues(alpha: 0.12),
-                blurRadius: 14,
-                spreadRadius: -4,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: radius,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                color: Colors.white,
-                border: Border.all(
-                  color: const Color(0xFF0B2430).withValues(alpha: 0.08),
-                ),
-              ),
-              child: Icon(icon, size: 23, color: _homeInk),
-            ),
-          ),
-        ),
+        width: 36,
+        height: 36,
+        child: Center(child: child),
       ),
     );
   }
@@ -3323,82 +3321,71 @@ class _ProfileSummaryBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final greeting = _profileSummaryGreeting(DateTime.now());
+    final now = DateTime.now();
+    final greeting = _profileSummaryGreeting(now);
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () {
-          ref.read(mobileHomeTabProvider.notifier).state =
-              MobileHomeTab.profile;
-        },
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          decoration: BoxDecoration(
-            color: _homeSurface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFE6EDF2)),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF0B2430).withValues(alpha: 0.05),
-                blurRadius: 16,
-                spreadRadius: -8,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE8F1FF),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  Icons.settings_outlined,
-                  color: Color(0xFF3366D6),
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      greeting,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: _homeText,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
+    final radius = BorderRadius.circular(_homeCardRadius);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: _homeSurface,
+        borderRadius: radius,
+        border: Border.all(color: _homeBorder),
+        boxShadow: _homeCardShadows,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: () {
+            ref.read(mobileHomeTabProvider.notifier).state =
+                MobileHomeTab.profile;
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Row(
+              children: [
+                GreetingTimeIcon(now: now, size: 38),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        greeting,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              color: _homeText,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14.5,
+                            ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      "Manage vault security and app settings",
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: _homeMuted,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12.5,
+                      const SizedBox(height: 3),
+                      Text(
+                        "Manage vault security and app settings",
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: _homeMuted,
+                          fontWeight: FontWeight.w500,
+                          fontSize: 12,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: _homeMuted,
-                size: 18,
-              ),
-            ],
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: _homeMuted,
+                  size: 18,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -3459,87 +3446,98 @@ class _HomeEntryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final radius = BorderRadius.circular(_homeCardRadius);
+
+    return DecoratedBox(
       decoration: BoxDecoration(
         color: _homeSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE6EDF2)),
+        borderRadius: radius,
+        border: Border.all(color: _homeBorder),
+        boxShadow: _homeCardShadows,
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 15, 16, 12),
-            child: Row(
-              children: [
-                Icon(icon, size: 20, color: const Color(0xFF4B8591)),
-                const SizedBox(width: 8),
-                Expanded(
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              color: _homeCardHeaderBg,
+              child: Row(
+                children: [
+                  Icon(icon, size: 15, color: Colors.white),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                        letterSpacing: 0.1,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (entries.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 20,
+                ),
+                child: Center(
                   child: Text(
-                    title,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      color: _homeText,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 18,
+                    emptyMessage,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: _homeMuted,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
-              ],
-            ),
-          ),
-          const Divider(height: 1, thickness: 1, color: Color(0xFFE6EDF2)),
-          if (entries.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-              child: Center(
-                child: Text(
-                  emptyMessage,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: _homeMuted,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            )
-          else
-            Column(
-              children: [
-                for (var i = 0; i < entries.length; i++)
-                  VaultEntryListTile(
-                    entry: entries[i],
-                    selected: false,
-                    showBottomBorder: i < entries.length - 1,
-                    titleFontSize: 14,
-                    dateLabelOverride: dateLabelForEntry?.call(entries[i]),
-                    onTap: () async {
-                      final categories = ref.read(
-                        vaultSidebarCategoriesProvider,
-                      );
-                      String? categoryName;
-                      for (final c in categories) {
-                        if (c.uuid == entries[i].groupUuid) {
-                          categoryName = c.name;
-                          break;
+              )
+            else
+              Column(
+                children: [
+                  for (var i = 0; i < entries.length; i++)
+                    VaultEntryListTile(
+                      entry: entries[i],
+                      selected: false,
+                      showBottomBorder: i < entries.length - 1,
+                      titleFontSize: 14,
+                      dateLabelOverride: dateLabelForEntry?.call(entries[i]),
+                      onTap: () async {
+                        final categories = ref.read(
+                          vaultSidebarCategoriesProvider,
+                        );
+                        String? categoryName;
+                        for (final c in categories) {
+                          if (c.uuid == entries[i].groupUuid) {
+                            categoryName = c.name;
+                            break;
+                          }
                         }
-                      }
-                      ref
-                          .read(vaultItemsSelectedEntryUuidProvider.notifier)
-                          .state = entries[i]
-                          .uuid;
-                      await showItemDetailsModal(
-                        context,
-                        entry: entries[i],
-                        categoryName: categoryName,
-                      );
-                    },
-                    onLongPress: () =>
-                        _showHomeContextMenu(context, ref, entries[i]),
-                  ),
-              ],
-            ),
-        ],
+                        ref
+                            .read(vaultItemsSelectedEntryUuidProvider.notifier)
+                            .state = entries[i]
+                            .uuid;
+                        await showItemDetailsModal(
+                          context,
+                          entry: entries[i],
+                          categoryName: categoryName,
+                        );
+                      },
+                      onLongPress: () =>
+                          _showHomeContextMenu(context, ref, entries[i]),
+                    ),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -3566,11 +3564,22 @@ class _QuickAccessSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final counts = ref.watch(homeQuickAccessCountsProvider);
+    Widget circledIcon(Widget icon) => Container(
+      width: 34,
+      height: 34,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: icon,
+    );
+
     final cards = [
       _QuickCardData(
         title: 'All items',
         count: _formatStatisticCount(counts.all),
-        icon: Icons.inventory_2_outlined,
+        iconWidget: circledIcon(const AllItemsSvgIcon(size: 20)),
         startColor: const Color(0xFF53B76C),
         endColor: const Color(0xFF2D8E55),
         accentColor: const Color(0xFFB6F2C6),
@@ -3580,7 +3589,7 @@ class _QuickAccessSection extends ConsumerWidget {
       _QuickCardData(
         title: 'Credit Cards',
         count: _formatStatisticCount(counts.creditCards),
-        icon: Icons.credit_card_rounded,
+        iconWidget: circledIcon(const CreditCardSvgIcon(size: 22)),
         startColor: const Color(0xFF4C78FF),
         endColor: const Color(0xFF2E57D7),
         accentColor: const Color(0xFFBCD2FF),
@@ -3594,7 +3603,7 @@ class _QuickAccessSection extends ConsumerWidget {
       _QuickCardData(
         title: 'TOTP',
         count: _formatStatisticCount(counts.totp),
-        icon: Icons.timer_outlined,
+        iconWidget: circledIcon(const TotpSvgIcon(size: 21)),
         startColor: const Color(0xFFFF9A3D),
         endColor: const Color(0xFFE06724),
         accentColor: const Color(0xFFFFD3A8),
@@ -3606,7 +3615,7 @@ class _QuickAccessSection extends ConsumerWidget {
       _QuickCardData(
         title: 'Secure Notes',
         count: _formatStatisticCount(counts.secureNotes),
-        icon: Icons.sticky_note_2_outlined,
+        iconWidget: const SecureNoteSvgIcon(size: 34),
         startColor: const Color(0xFF8F62E8),
         endColor: const Color(0xFF6B43C6),
         accentColor: const Color(0xFFD7C2FF),
@@ -3646,63 +3655,55 @@ class _QuickAccessCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(_homeCardRadius);
+
     return SizedBox(
       width: 214,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(18),
-        clipBehavior: Clip.antiAlias,
-        child: Ink(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [card.startColor, card.endColor],
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: [
+            BoxShadow(
+              color: card.endColor.withValues(alpha: 0.20),
+              blurRadius: 14,
+              spreadRadius: -4,
+              offset: const Offset(0, 6),
             ),
-            boxShadow: [
-              BoxShadow(
-                color: card.endColor.withValues(alpha: 0.22),
-                blurRadius: 18,
-                spreadRadius: -6,
-                offset: const Offset(0, 10),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: Ink(
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [card.startColor, card.endColor],
               ),
-            ],
-          ),
-          child: InkWell(
-            onTap: card.onTap,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: CustomPaint(
-                    painter: _QuickAccessBackdropPainter(
-                      accentColor: card.accentColor,
-                      iconBackground: card.iconBackground,
+            ),
+            child: InkWell(
+              onTap: card.onTap,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _QuickAccessBackdropPainter(
+                        accentColor: card.accentColor,
+                        iconBackground: card.iconBackground,
+                      ),
                     ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            decoration: BoxDecoration(
-                              color: card.iconBackground.withValues(
-                                alpha: 0.92,
-                              ),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              card.icon,
-                              size: 18,
-                              color: card.endColor,
-                            ),
-                          ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            card.iconWidget,
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
@@ -3744,6 +3745,7 @@ class _QuickAccessCard extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -3801,53 +3803,88 @@ class _TagsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tags = ref.watch(homePopularTagsProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Tags',
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            color: _homeText,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 8),
-        if (tags.isEmpty)
-          Text(
-            'No tags yet',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: _homeMuted,
-              fontWeight: FontWeight.w500,
-            ),
-          )
-        else
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: tags
-                .map(
-                  (tag) => Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFDCEEF2),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
+    final radius = BorderRadius.circular(_homeCardRadius);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: _homeSurface,
+        borderRadius: radius,
+        border: Border.all(color: _homeBorder),
+        boxShadow: _homeCardShadows,
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              color: _homeCardHeaderBg,
+              child: const Row(
+                children: [
+                  Icon(Icons.sell_outlined, size: 15, color: Colors.white),
+                  SizedBox(width: 8),
+                  Expanded(
                     child: Text(
-                      tag,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: _homeInk,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                      'Tags',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                        letterSpacing: 0.1,
                       ),
                     ),
                   ),
-                )
-                .toList(growable: false),
-          ),
-      ],
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+              child: tags.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No tags yet',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: _homeMuted,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    )
+                  : Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: tags
+                          .map(
+                            (tag) => Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _homeBackground,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: _homeBorder),
+                              ),
+                              child: Text(
+                                tag,
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(
+                                      color: _homeInk,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                            ),
+                          )
+                          .toList(growable: false),
+                    ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -3955,79 +3992,100 @@ class _BottomNavBarState extends ConsumerState<_BottomNavBar> {
     MobileHomeTab tab,
     void Function(MobileHomeTab) select,
   ) {
-    // Light liquid-glass palette, matching the Apple Music / Safari-style
-    // bottom bar. The bar's tint is intentionally faint so the screen
-    // content shows through as refractive colour, and the package's built-in
-    // light-mode drop shadow (controlled by [shadowElevation]) lifts the pill
-    // off the surface. The active tab uses a red accent on top of a lighter
-    // white indicator pill.
-    const defaultLightAngle = 0.75 * math.pi;
-    const brandAccent = Color(0xFFFC1F4D);
-    const darkInk = Color(0xFF111418);
+    const items = <(MobileHomeTab, IconData, IconData, String)>[
+      (
+        MobileHomeTab.home,
+        Icons.house_rounded,
+        Icons.house_rounded,
+        'Home',
+      ),
+      (
+        MobileHomeTab.items,
+        Icons.grid_view_rounded,
+        Icons.grid_view_rounded,
+        'Items',
+      ),
+      (
+        MobileHomeTab.totp,
+        Icons.timer_outlined,
+        Icons.timer_rounded,
+        'Authenticator',
+      ),
+      (
+        MobileHomeTab.profile,
+        Icons.person_outline_rounded,
+        Icons.person_rounded,
+        'Profile',
+      ),
+    ];
 
-    return GlassBottomBar(
-      verticalPadding: 0,
-      horizontalPadding: 8,
-      barHeight: 60,
-      barBorderRadius: 30,
-      iconSize: 25,
-      labelFontSize: 0,
-      iconLabelSpacing: 0,
-      selectedIconColor: brandAccent,
-      unselectedIconColor: darkInk,
-      indicatorColor: const Color(0x14FC1F4D),
-      quality: GlassQuality.premium,
-      extraButton: GlassBottomBarExtraButton(
-        icon: const Icon(Icons.search_rounded, size: 24),
-        iconColor: darkInk,
-        label: 'Search',
-        size: 60,
-        onTap: () => openVaultSearchScreen(context),
-      ),
-      settings: const LiquidGlassSettings(
-        thickness: 38,
-        blur: 2.5,
-        chromaticAberration: 0.42,
-        lightIntensity: 0.30,
-        refractiveIndex: 1.59,
-        saturation: 1.18,
-        ambientStrength: 0.30,
-        lightAngle: defaultLightAngle,
-        glassColor: Color(0x33FFFFFF),
-        shadowElevation: 1.6,
-      ),
-      indicatorSettings: const LiquidGlassSettings(
-        thickness: 32,
-        blur: 2.5,
-        chromaticAberration: 0.36,
-        lightIntensity: 0.32,
-        refractiveIndex: 1.59,
-        saturation: 1.18,
-        ambientStrength: 0.32,
-        lightAngle: defaultLightAngle,
-        glassColor: Color(0x88FFFFFF),
-        shadowElevation: 0,
-      ),
-      tabs: const [
-        GlassBottomBarTab(
-          icon: Icon(Icons.house_rounded),
-          activeIcon: Icon(Icons.house_rounded),
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            height: 58,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.black,
+              borderRadius: BorderRadius.circular(29),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.22),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                for (final item in items)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: tab == item.$1,
+                      label: item.$4,
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(23),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => select(item.$1),
+                          borderRadius: BorderRadius.circular(23),
+                          splashColor: Colors.white.withValues(alpha: 0.16),
+                          highlightColor: Colors.white.withValues(alpha: 0.08),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            curve: Curves.easeOutCubic,
+                            decoration: BoxDecoration(
+                              color: tab == item.$1
+                                  ? Colors.white.withValues(alpha: 0.18)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(23),
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              tab == item.$1 ? item.$3 : item.$2,
+                              size: 24,
+                              color: tab == item.$1
+                                  ? Colors.white
+                                  : Colors.white.withValues(alpha: 0.56),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
-        GlassBottomBarTab(
-          icon: Icon(Icons.grid_view_rounded),
-          activeIcon: Icon(Icons.grid_view_rounded),
-        ),
-        GlassBottomBarTab(
-          icon: Icon(Icons.timer_outlined),
-          activeIcon: Icon(Icons.timer_rounded),
-        ),
-        GlassBottomBarTab(
-          icon: Icon(Icons.person_outline_rounded),
-          activeIcon: Icon(Icons.person_rounded),
+        const SizedBox(width: 10),
+        _BlackFloatingCircleButton(
+          icon: Icons.search_rounded,
+          semanticLabel: 'Search',
+          onTap: () => openVaultSearchScreen(context),
         ),
       ],
-      selectedIndex: _mobileHomeTabIndex(tab),
-      onTabSelected: (index) => select(_mobileHomeTabFromIndex(index)),
     );
   }
 }
@@ -4040,51 +4098,65 @@ class _CollapsedBottomNavButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return _BlackFloatingCircleButton(
+      icon: icon,
+      iconSize: 26,
+      semanticLabel: 'Open navigation',
+      onTap: onTap,
+    );
+  }
+}
+
+class _BlackFloatingCircleButton extends StatelessWidget {
+  const _BlackFloatingCircleButton({
+    required this.icon,
+    required this.semanticLabel,
+    required this.onTap,
+    this.iconSize = 24,
+  });
+
+  final IconData icon;
+  final String semanticLabel;
+  final VoidCallback onTap;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: 'Open navigation',
-      child: GlassSurface(
-        height: 60,
-        width: 60,
-        borderRadius: 30,
-        tint: Colors.white.withValues(alpha: 0.62),
-        borderColor: Colors.white.withValues(alpha: 0.72),
-        blurSigma: 2.5,
-        highlightOpacity: 0.22,
-        quality: GlassQuality.premium,
-        thickness: 38,
-        chromaticAberration: 0.42,
-        lightIntensity: 0.30,
-        saturation: 1.18,
-        ambientStrength: 0.30,
-        shadowOpacity: 0.16,
-        shadowBlurRadius: 20,
-        shadowSpreadRadius: -5,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(30),
-          onTap: onTap,
-          child: Center(
-            child: Icon(icon, color: const Color(0xFF111418), size: 28),
+      label: semanticLabel,
+      child: Container(
+        width: 58,
+        height: 58,
+        decoration: BoxDecoration(
+          color: Colors.black,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.22),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            splashColor: Colors.white.withValues(alpha: 0.18),
+            highlightColor: Colors.white.withValues(alpha: 0.10),
+            onTap: onTap,
+            child: Center(
+              child: Icon(icon, color: Colors.white, size: iconSize),
+            ),
           ),
         ),
       ),
     );
   }
 }
-
-int _mobileHomeTabIndex(MobileHomeTab tab) => switch (tab) {
-  MobileHomeTab.home => 0,
-  MobileHomeTab.items => 1,
-  MobileHomeTab.totp => 2,
-  MobileHomeTab.profile => 3,
-};
-
-MobileHomeTab _mobileHomeTabFromIndex(int index) => switch (index) {
-  0 => MobileHomeTab.home,
-  1 => MobileHomeTab.items,
-  2 => MobileHomeTab.totp,
-  _ => MobileHomeTab.profile,
-};
 
 IconData _bottomNavActiveIcon(MobileHomeTab tab) => switch (tab) {
   MobileHomeTab.home => Icons.house_rounded,
@@ -4097,7 +4169,7 @@ class _QuickCardData {
   const _QuickCardData({
     required this.title,
     required this.count,
-    required this.icon,
+    required this.iconWidget,
     required this.startColor,
     required this.endColor,
     required this.accentColor,
@@ -4107,7 +4179,7 @@ class _QuickCardData {
 
   final String title;
   final String count;
-  final IconData icon;
+  final Widget iconWidget;
   final Color startColor;
   final Color endColor;
   final Color accentColor;

@@ -1236,7 +1236,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _ChevronRow(
             icon: Icons.code_rounded,
             iconColor: const Color(0xFFFF9500),
-            title: 'Source code & MPL-2.0 license',
+            title: 'Source code & Apache-2.0 license',
             subtitle: 'github.com/lumenpass/lumenpass',
             isExternal: true,
             onTap: () =>

@@ -137,7 +137,7 @@ void main() {
 
     expect(find.text('Unlock Vault'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+    await tester.tap(find.bySemanticsLabel('Back'));
     await tester.pumpAndSettle();
 
     expect(find.text('Search vaults'), findsOneWidget);

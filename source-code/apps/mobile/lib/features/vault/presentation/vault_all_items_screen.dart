@@ -234,6 +234,7 @@ class _VaultAllItemsScreenState extends ConsumerState<VaultAllItemsScreen> {
                 onChanged: (_) {},
                 onAdd: () => showAddNewItemOverlay(context),
                 addSemanticLabel: 'Add item',
+                useGlassEffect: false,
               ),
             ),
           ],

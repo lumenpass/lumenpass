@@ -66,7 +66,10 @@ class _StartupRouterState extends ConsumerState<StartupRouter> {
     );
     navigator.push(
       MaterialPageRoute<void>(
-        builder: (_) => UnlockVaultScreen(record: target),
+        builder: (_) => UnlockVaultScreen(
+          record: target,
+          allowPersistentAutoUnlock: true,
+        ),
       ),
     );
   }

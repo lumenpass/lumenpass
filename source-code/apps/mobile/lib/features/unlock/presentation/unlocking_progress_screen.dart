@@ -2,9 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
-
-import '../../../core/ui/floating_glass_search_bar.dart';
 
 const _kBackground = Color(0xFFF4F9FA);
 const _kInk = Color(0xFF0A3B48);
@@ -280,59 +277,8 @@ class _Backdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Stack(
-        children: [
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [_kBackground, Color(0xFFEAF2FB)],
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: -40,
-            left: -30,
-            child: _GlowBlob(
-              size: 320,
-              color: _kAccent.withValues(alpha: 0.08),
-            ),
-          ),
-          Positioned(
-            bottom: -60,
-            right: -40,
-            child: _GlowBlob(
-              size: 300,
-              color: _kInk.withValues(alpha: 0.05),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _GlowBlob extends StatelessWidget {
-  const _GlowBlob({required this.size, required this.color});
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(
-          colors: [color, color.withValues(alpha: 0.0)],
-          stops: const [0.0, 1.0],
-        ),
-      ),
+    return const IgnorePointer(
+      child: ColoredBox(color: _kBackground),
     );
   }
 }
@@ -362,7 +308,6 @@ class _Hero extends StatelessWidget {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            _AmbientHalo(size: size),
             RepaintBoundary(
               child: AnimatedBuilder(
                 animation: spin,
@@ -393,54 +338,32 @@ class _Hero extends StatelessWidget {
   }
 }
 
-class _AmbientHalo extends StatelessWidget {
-  const _AmbientHalo({required this.size});
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [
-              _kAccent.withValues(alpha: 0.10),
-              _kAccent.withValues(alpha: 0.0),
-            ],
-            stops: const [0.45, 1.0],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _LockDisk extends StatelessWidget {
   const _LockDisk({required this.size});
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    return GlassSurface(
+    return Container(
       height: size,
       width: size,
-      borderRadius: size / 2,
-      tint: Colors.white.withValues(alpha: 0.42),
-      borderColor: Colors.white.withValues(alpha: 0.72),
-      blurSigma: 14,
-      highlightOpacity: 0.18,
-      quality: GlassQuality.premium,
-      thickness: 36,
-      chromaticAberration: 0.26,
-      lightIntensity: 0.5,
-      saturation: 1.24,
-      ambientStrength: 0.82,
-      shadowOpacity: 0.12,
-      shadowBlurRadius: 30,
-      shadowSpreadRadius: -10,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        shape: BoxShape.circle,
+        border: Border.all(color: const Color(0xFFE3EAF0)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x100A3B48),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+          BoxShadow(
+            color: Color(0x08000000),
+            blurRadius: 4,
+            offset: Offset(0, 1),
+          ),
+        ],
+      ),
       child: Padding(
         padding: EdgeInsets.all(size * 0.24),
         child: Image.asset(
@@ -550,22 +473,13 @@ class _PhaseLabel extends StatelessWidget {
     return SizedBox(
       height: 40,
       child: Center(
-        child: GlassSurface(
+        child: Container(
           height: 34,
-          borderRadius: 17,
-          tint: Colors.white.withValues(alpha: 0.4),
-          borderColor: Colors.white.withValues(alpha: 0.72),
-          blurSigma: 12,
-          highlightOpacity: 0.16,
-          quality: GlassQuality.premium,
-          thickness: 30,
-          chromaticAberration: 0.2,
-          lightIntensity: 0.5,
-          saturation: 1.2,
-          ambientStrength: 0.8,
-          shadowOpacity: 0.08,
-          shadowBlurRadius: 18,
-          shadowSpreadRadius: -9,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: const Color(0xFFE3EAF0)),
+          ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: AnimatedSwitcher(

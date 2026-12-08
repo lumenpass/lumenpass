@@ -189,6 +189,8 @@ class FloatingGlassSearchToolbar extends StatefulWidget {
     this.height = 56,
     this.initiallyExpanded = false,
     this.forceActionButtonsVisible = false,
+    this.useGlassEffect = true,
+    this.showTrayToggle = true,
   });
 
   final TextEditingController controller;
@@ -204,6 +206,8 @@ class FloatingGlassSearchToolbar extends StatefulWidget {
   final double height;
   final bool initiallyExpanded;
   final bool forceActionButtonsVisible;
+  final bool useGlassEffect;
+  final bool showTrayToggle;
 
   @override
   State<FloatingGlassSearchToolbar> createState() =>
@@ -335,54 +339,61 @@ class _FloatingGlassSearchToolbarState
       builder: (context, constraints) {
         final showSearchField =
             !widget.forceActionButtonsVisible &&
-            _isTrayOpen &&
-            _isSearchExpanded;
+            _isSearchExpanded &&
+            (widget.showTrayToggle ? _isTrayOpen : true);
         final showActionButtons =
             widget.forceActionButtonsVisible ||
-            (_isTrayOpen && !_isSearchExpanded);
+            (widget.showTrayToggle
+                ? (_isTrayOpen && !_isSearchExpanded)
+                : !_isSearchExpanded);
         final trayOpen = widget.forceActionButtonsVisible || _isTrayOpen;
         final fieldWidth = math.max(
           0.0,
           constraints.maxWidth -
-              (widget.height * (showSearchField ? 1 : 3)) -
-              (_gap * (showSearchField ? 1 : 3)),
+              (widget.height *
+                  (showSearchField || !widget.showTrayToggle ? 1 : 3)) -
+              (_gap * (showSearchField || !widget.showTrayToggle ? 1 : 3)),
         );
+
+        final iconColor = widget.useGlassEffect ? _glassInk : Colors.white;
 
         return Row(
           mainAxisAlignment: MainAxisAlignment.end,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            AnimatedContainer(
-              duration: _animationDuration,
-              curve: _animationCurve,
-              width: showSearchField ? fieldWidth : 0,
-              height: widget.height,
-              child: IgnorePointer(
-                ignoring: !showSearchField,
-                child: ClipRect(
-                  child: OverflowBox(
-                    alignment: Alignment.centerRight,
-                    minWidth: fieldWidth,
-                    maxWidth: fieldWidth,
-                    minHeight: widget.height,
-                    maxHeight: widget.height,
-                    child: AnimatedOpacity(
-                      duration: const Duration(milliseconds: 180),
-                      opacity: showSearchField ? 1 : 0,
-                      child: SizedBox(
-                        width: fieldWidth,
-                        child: _buildSearchField(context),
+            if (widget.onSearchTap == null) ...[
+              AnimatedContainer(
+                duration: _animationDuration,
+                curve: _animationCurve,
+                width: showSearchField ? fieldWidth : 0,
+                height: widget.height,
+                child: IgnorePointer(
+                  ignoring: !showSearchField,
+                  child: ClipRect(
+                    child: OverflowBox(
+                      alignment: Alignment.centerRight,
+                      minWidth: fieldWidth,
+                      maxWidth: fieldWidth,
+                      minHeight: widget.height,
+                      maxHeight: widget.height,
+                      child: AnimatedOpacity(
+                        duration: const Duration(milliseconds: 180),
+                        opacity: showSearchField ? 1 : 0,
+                        child: SizedBox(
+                          width: fieldWidth,
+                          child: _buildSearchField(context),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            AnimatedContainer(
-              duration: _animationDuration,
-              curve: _animationCurve,
-              width: showSearchField ? _gap : 0,
-            ),
+              AnimatedContainer(
+                duration: _animationDuration,
+                curve: _animationCurve,
+                width: showSearchField ? _gap : 0,
+              ),
+            ],
             AnimatedSize(
               duration: _animationDuration,
               curve: _animationCurve,
@@ -401,20 +412,20 @@ class _FloatingGlassSearchToolbarState
                         key: widget.searchKey,
                         semanticLabel: 'Search',
                         icon: widget.isLoading
-                            ? const SizedBox(
+                            ? SizedBox(
                                 width: 18,
                                 height: 18,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                   valueColor: AlwaysStoppedAnimation<Color>(
-                                    _glassInk,
+                                    iconColor,
                                   ),
                                 ),
                               )
-                            : const Icon(
+                            : Icon(
                                 Icons.search_rounded,
                                 size: 25,
-                                color: _glassInk,
+                                color: iconColor,
                               ),
                         onTap: _handleSearchTap,
                       ),
@@ -422,10 +433,10 @@ class _FloatingGlassSearchToolbarState
                     _buildCircleButton(
                       key: widget.addKey,
                       semanticLabel: widget.addSemanticLabel,
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.add_rounded,
                         size: 30,
-                        color: _glassInk,
+                        color: iconColor,
                       ),
                       onTap: widget.onAdd,
                     ),
@@ -438,30 +449,45 @@ class _FloatingGlassSearchToolbarState
                         onTap: () => _runAction(action),
                       ),
                     ],
-                    const SizedBox(width: _gap),
+                    if (widget.showTrayToggle) const SizedBox(width: _gap),
                   ],
-                  _buildCircleButton(
-                    key: null,
-                    semanticLabel: trayOpen ? 'Close' : 'Open actions',
-                    icon: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 180),
-                      transitionBuilder: (child, animation) => ScaleTransition(
-                        scale: animation,
-                        child: FadeTransition(opacity: animation, child: child),
+                  if (widget.showTrayToggle)
+                    _buildCircleButton(
+                      key: null,
+                      semanticLabel: trayOpen ? 'Close' : 'Open actions',
+                      icon: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        transitionBuilder: (child, animation) => ScaleTransition(
+                          scale: animation,
+                          child: FadeTransition(
+                            opacity: animation,
+                            child: child,
+                          ),
+                        ),
+                        child: Icon(
+                          trayOpen
+                              ? Icons.close_rounded
+                              : Icons.view_list_rounded,
+                          key: ValueKey<bool>(trayOpen),
+                          size: 28,
+                          color: iconColor,
+                        ),
                       ),
-                      child: Icon(
-                        trayOpen
-                            ? Icons.close_rounded
-                            : Icons.view_list_rounded,
-                        key: ValueKey<bool>(trayOpen),
-                        size: 28,
-                        color: _glassInk,
+                      onTap: widget.forceActionButtonsVisible
+                          ? null
+                          : _toggleTray,
+                    )
+                  else if (showSearchField)
+                    _buildCircleButton(
+                      key: null,
+                      semanticLabel: 'Close search',
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 26,
+                        color: iconColor,
                       ),
+                      onTap: _closeTray,
                     ),
-                    onTap: widget.forceActionButtonsVisible
-                        ? null
-                        : _toggleTray,
-                  ),
                 ],
               ),
             ),
@@ -473,6 +499,98 @@ class _FloatingGlassSearchToolbarState
 
   Widget _buildSearchField(BuildContext context) {
     final hasText = widget.controller.text.trim().isNotEmpty;
+    final foregroundColor = widget.useGlassEffect ? _glassInk : Colors.white;
+    final hintColor = widget.useGlassEffect
+        ? _glassHint
+        : Colors.white.withValues(alpha: 0.65);
+    final fieldContent = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: widget.controller,
+              focusNode: _focusNode,
+              onChanged: widget.onChanged,
+              readOnly: widget.isLoading,
+              showCursor: !widget.isLoading,
+              cursorColor: foregroundColor,
+              style: TextStyle(
+                color: widget.useGlassEffect ? _glassText : Colors.white,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+              decoration: InputDecoration(
+                hintText: widget.hintText,
+                hintStyle: TextStyle(
+                  color: hintColor,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
+                border: InputBorder.none,
+                isDense: true,
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+          ),
+          if (widget.isLoading) ...[
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 1.8,
+                valueColor: AlwaysStoppedAnimation<Color>(foregroundColor),
+              ),
+            ),
+          ] else if (hasText) ...[
+            const SizedBox(width: 8),
+            Semantics(
+              button: true,
+              label: 'Clear search',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: _clearSearch,
+                child: Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: hintColor,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    if (!widget.useGlassEffect) {
+      final radius = BorderRadius.circular(widget.height / 2);
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.black,
+          borderRadius: radius,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.20),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: SizedBox(
+            height: widget.height,
+            child: Center(child: fieldContent),
+          ),
+        ),
+      );
+    }
 
     return GlassSurface(
       height: widget.height,
@@ -491,68 +609,7 @@ class _FloatingGlassSearchToolbarState
       shadowBlurRadius: 20,
       shadowSpreadRadius: -5,
       useOwnLayer: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        child: Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: widget.controller,
-                focusNode: _focusNode,
-                onChanged: widget.onChanged,
-                readOnly: widget.isLoading,
-                showCursor: !widget.isLoading,
-                cursorColor: _glassInk,
-                style: const TextStyle(
-                  color: _glassText,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-                decoration: InputDecoration(
-                  hintText: widget.hintText,
-                  hintStyle: const TextStyle(
-                    color: _glassHint,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  border: InputBorder.none,
-                  isDense: true,
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-            ),
-            if (widget.isLoading) ...[
-              const SizedBox(width: 8),
-              const SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(
-                  strokeWidth: 1.8,
-                  valueColor: AlwaysStoppedAnimation<Color>(_glassInk),
-                ),
-              ),
-            ] else if (hasText) ...[
-              const SizedBox(width: 8),
-              Semantics(
-                button: true,
-                label: 'Clear search',
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(999),
-                  onTap: _clearSearch,
-                  child: const Padding(
-                    padding: EdgeInsets.all(2),
-                    child: Icon(
-                      Icons.close_rounded,
-                      size: 18,
-                      color: _glassHint,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
+      child: fieldContent,
     );
   }
 
@@ -562,6 +619,48 @@ class _FloatingGlassSearchToolbarState
     required Widget icon,
     required VoidCallback? onTap,
   }) {
+    if (!widget.useGlassEffect) {
+      final button = Semantics(
+        button: true,
+        enabled: onTap != null,
+        label: semanticLabel,
+        child: Container(
+          width: widget.height,
+          height: widget.height,
+          decoration: BoxDecoration(
+            color: Colors.black,
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.20),
+                blurRadius: 14,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              splashColor: Colors.white.withValues(alpha: 0.18),
+              highlightColor: Colors.white.withValues(alpha: 0.10),
+              onTap: onTap,
+              child: Center(
+                child: IconTheme.merge(
+                  data: const IconThemeData(color: Colors.white),
+                  child: icon,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      return key != null ? KeyedSubtree(key: key, child: button) : button;
+    }
+
     // Renders through the package's own [GlassButton]. It is given an explicit
     // white-glass [LiquidGlassSettings] (see [_kWhiteGlassSettings]) so it
     // matches the bottom navigation bar. Without this, GlassButton falls back
