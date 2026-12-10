@@ -361,6 +361,14 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                     _buildErrorState()
                   else
                     _buildList(folders, files),
+                  if (_canCreateHere && !_loading && _error == null && !_importing)
+                    Positioned(
+                      right: 16,
+                      bottom: 16,
+                      child: _CreateVaultFab(
+                        onTap: _createVaultInCurrentFolder,
+                      ),
+                    ),
                   if (_importing)
                     ColoredBox(
                       color: Colors.white.withValues(alpha: 0.72),
@@ -515,44 +523,6 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                   ],
                 ),
               ),
-              if (_canCreateHere) ...[
-                Material(
-                  color: Colors.white.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(10),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: _loading || _importing
-                        ? null
-                        : _createVaultInCurrentFolder,
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.add_rounded,
-                            color: Colors.white,
-                            size: 16,
-                          ),
-                          SizedBox(width: 4),
-                          Text(
-                            'New',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-              ],
               _HeaderActionButton(
                 icon: Icons.refresh_rounded,
                 onTap: _loading || _importing ? null : _loadEntries,
@@ -618,7 +588,7 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
 
   Widget _buildList(List<CloudFolder> folders, List<CloudFile> files) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      padding: EdgeInsets.fromLTRB(14, 12, 14, _canCreateHere ? 88 : 14),
       children: [
         if (folders.isNotEmpty) ...[
           Text(
@@ -666,10 +636,18 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  Icon(
+                    Icons.folder_open_rounded,
+                    size: 32,
+                    color: _kMuted.withValues(alpha: 0.55),
+                  ),
+                  const SizedBox(height: 8),
                   Text(
-                    _folderMode
-                        ? 'No subfolders here.\nUse "Select Path" to choose this level.'
-                        : 'No supported vaults found here.',
+                    _query.trim().isNotEmpty
+                        ? 'No matching folders or vaults.'
+                        : _folderMode
+                            ? 'No subfolders here.\nUse "Select Path" to choose this level.'
+                            : 'No supported vaults found here.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: _kMuted,
@@ -677,36 +655,75 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                       height: 1.4,
                     ),
                   ),
-                  if (_canCreateHere && _query.trim().isEmpty) ...[
-                    const SizedBox(height: 14),
-                    FilledButton.icon(
-                      onPressed: _createVaultInCurrentFolder,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _kInk,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 10,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text(
-                        'Create New Vault Here',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
           ),
       ],
+    );
+  }
+}
+
+class _CreateVaultFab extends StatelessWidget {
+  const _CreateVaultFab({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Create New Vault',
+      child: Tooltip(
+        message: 'Create New Vault',
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: _kInk.withValues(alpha: 0.32),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: Ink(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF145C6E),
+                    Color(0xFF0A3B48),
+                  ],
+                ),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.2),
+                ),
+              ),
+              child: InkWell(
+                onTap: onTap,
+                customBorder: const CircleBorder(),
+                splashColor: Colors.white.withValues(alpha: 0.18),
+                child: const Center(
+                  child: Icon(
+                    Icons.add_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -835,34 +852,41 @@ class _FolderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(10);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: radius,
         border: Border.all(color: _kBorder),
       ),
-      child: ListTile(
-        leading: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: _kBg,
-            borderRadius: BorderRadius.circular(12),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          shape: RoundedRectangleBorder(borderRadius: radius),
+          leading: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: _kBg,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            alignment: Alignment.center,
+            child: const Icon(Icons.folder_rounded, color: _kInk),
           ),
-          alignment: Alignment.center,
-          child: const Icon(Icons.folder_rounded, color: _kInk),
-        ),
-        title: Text(
-          name,
-          style: const TextStyle(
-            color: _kInk,
-            fontWeight: FontWeight.w700,
-            fontSize: 14,
+          title: Text(
+            name,
+            style: const TextStyle(
+              color: _kInk,
+              fontWeight: FontWeight.w700,
+              fontSize: 14,
+            ),
           ),
+          trailing: const Icon(Icons.chevron_right_rounded, color: _kMuted),
+          onTap: onTap,
         ),
-        trailing: const Icon(Icons.chevron_right_rounded, color: _kMuted),
-        onTap: onTap,
       ),
     );
   }
@@ -881,37 +905,51 @@ class _FileRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(10);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: selected ? _kInk : _kBorder, width: selected ? 2 : 1),
+        color: selected ? _kInk : Colors.white,
+        borderRadius: radius,
+        border: Border.all(
+          color: selected ? _kInk : _kBorder,
+        ),
       ),
-      child: ListTile(
-        leading: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: _kBg,
-            borderRadius: BorderRadius.circular(12),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          shape: RoundedRectangleBorder(borderRadius: radius),
+          leading: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: selected ? Colors.white.withValues(alpha: 0.18) : _kBg,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.lock_outline_rounded,
+              color: selected ? Colors.white : _kInk,
+            ),
           ),
-          alignment: Alignment.center,
-          child: const Icon(Icons.lock_outline_rounded, color: _kInk),
-        ),
-        title: Text(
-          name,
-          style: const TextStyle(
-            color: _kInk,
-            fontWeight: FontWeight.w700,
-            fontSize: 14,
+          title: Text(
+            name,
+            style: TextStyle(
+              color: selected ? Colors.white : _kInk,
+              fontWeight: FontWeight.w700,
+              fontSize: 14,
+            ),
           ),
+          trailing: Icon(
+            selected
+                ? Icons.check_circle_rounded
+                : Icons.radio_button_unchecked_rounded,
+            color: selected ? Colors.white : _kMuted,
+          ),
+          onTap: onTap,
         ),
-        trailing: Icon(
-          selected ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded,
-          color: selected ? _kInk : _kMuted,
-        ),
-        onTap: onTap,
       ),
     );
   }

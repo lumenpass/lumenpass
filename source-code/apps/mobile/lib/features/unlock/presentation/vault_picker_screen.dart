@@ -460,7 +460,7 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
           width: 36,
           height: 36,
           decoration: BoxDecoration(
-            color: Colors.black,
+            color: _pickerInk,
             shape: BoxShape.circle,
             boxShadow: [
               BoxShadow(

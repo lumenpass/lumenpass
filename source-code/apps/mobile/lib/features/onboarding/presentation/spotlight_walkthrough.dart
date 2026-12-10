@@ -243,7 +243,7 @@ class _TooltipCard extends StatelessWidget {
               key: ValueKey(index),
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
               decoration: BoxDecoration(
-                color: Colors.black,
+                color: const Color(0xFF0A3B48),
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
                 boxShadow: const [
@@ -270,7 +270,7 @@ class _TooltipCard extends StatelessWidget {
                     child: Text(
                       '${index + 1}/$count',
                       style: const TextStyle(
-                        color: Colors.black,
+                        color: Color(0xFF0A3B48),
                         fontSize: 11,
                         fontWeight: FontWeight.w900,
                       ),
@@ -325,7 +325,7 @@ class _TooltipCard extends StatelessWidget {
                         onPressed: onNext,
                         style: FilledButton.styleFrom(
                           backgroundColor: Colors.white,
-                          foregroundColor: Colors.black,
+                          foregroundColor: const Color(0xFF0A3B48),
                           minimumSize: const Size(76, 40),
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           textStyle: const TextStyle(

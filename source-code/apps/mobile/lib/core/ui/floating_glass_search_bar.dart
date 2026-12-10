@@ -570,7 +570,7 @@ class _FloatingGlassSearchToolbarState
       final radius = BorderRadius.circular(widget.height / 2);
       return DecoratedBox(
         decoration: BoxDecoration(
-          color: Colors.black,
+          color: const Color(0xFF0A3B48),
           borderRadius: radius,
           boxShadow: [
             BoxShadow(
@@ -628,7 +628,7 @@ class _FloatingGlassSearchToolbarState
           width: widget.height,
           height: widget.height,
           decoration: BoxDecoration(
-            color: Colors.black,
+            color: const Color(0xFF0A3B48),
             shape: BoxShape.circle,
             boxShadow: [
               BoxShadow(

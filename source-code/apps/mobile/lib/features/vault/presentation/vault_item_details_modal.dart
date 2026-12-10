@@ -850,7 +850,7 @@ class _HeaderCloseButton extends StatelessWidget {
                 width: 24,
                 height: 24,
                 decoration: const BoxDecoration(
-                  color: Colors.black,
+                  color: _kDetailInk,
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,

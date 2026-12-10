@@ -457,9 +457,9 @@ class _SectionCircleButton extends StatelessWidget {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Color(0xFF202020),
-                    Color(0xF20B0B0B),
-                    Color(0xFF050505),
+                    Color(0xFF145C6E),
+                    Color(0xFF0D4958),
+                    Color(0xFF0A3B48),
                   ],
                   stops: [0, 0.48, 1],
                 ),

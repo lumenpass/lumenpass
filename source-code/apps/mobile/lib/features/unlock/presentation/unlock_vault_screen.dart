@@ -642,7 +642,7 @@ class _HeaderBackButton extends StatelessWidget {
           width: 36,
           height: 36,
           decoration: BoxDecoration(
-            color: Colors.black,
+            color: _unlockInk,
             shape: BoxShape.circle,
             boxShadow: [
               BoxShadow(
@@ -1238,7 +1238,7 @@ class _UnlockPrimaryButton extends StatelessWidget {
         width: double.infinity,
         height: 48,
         decoration: BoxDecoration(
-          color: showActiveStyle ? Colors.black : const Color(0xFF8C9DA5),
+          color: showActiveStyle ? _unlockInk : const Color(0xFF8C9DA5),
           borderRadius: BorderRadius.circular(12),
           boxShadow: showActiveStyle
               ? [

@@ -4026,7 +4026,7 @@ class _BottomNavBarState extends ConsumerState<_BottomNavBar> {
             height: 58,
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
             decoration: BoxDecoration(
-              color: Colors.black,
+              color: _homeInk,
               borderRadius: BorderRadius.circular(29),
               boxShadow: [
                 BoxShadow(
@@ -4129,7 +4129,7 @@ class _BlackFloatingCircleButton extends StatelessWidget {
         width: 58,
         height: 58,
         decoration: BoxDecoration(
-          color: Colors.black,
+          color: _homeInk,
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(

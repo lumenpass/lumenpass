@@ -475,31 +475,11 @@ class _AddSshKeyItemModalState extends ConsumerState<AddSshKeyItemModal> {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
-              child: Container(
-                height: 40,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF7F9FB),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFF8BA9D8), width: 2),
-                ),
-                alignment: Alignment.centerLeft,
-                child: TextField(
-                  controller: _titleController,
-                  maxLines: 1,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    color: Color(0xFF2E3138),
-                    fontWeight: FontWeight.w700,
-                  ),
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    isCollapsed: true,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
+              child: ItemTitleField(
+                controller: _titleController,
+                hintText: 'SSH key name',
               ),
             ),
           ],
@@ -518,37 +498,10 @@ class _AddSshKeyItemModalState extends ConsumerState<AddSshKeyItemModal> {
                     setState(() => _selectedCategoryUuid = value),
               ),
               const SizedBox(height: 12),
-              InkWell(
-                onTap: () =>
-                    setState(() => _showAddMoreOptions = !_showAddMoreOptions),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  height: 34,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE8EEF9),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      Text(
-                        '+ add more',
-                        style: itemText(
-                          12,
-                          const Color(0xFF3B6FD3),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const Spacer(),
-                      Icon(
-                        _showAddMoreOptions
-                            ? TablerIcons.chevron_up
-                            : TablerIcons.chevron_down,
-                        size: 14,
-                        color: const Color(0xFF6A7282),
-                      ),
-                    ],
-                  ),
+              AddMoreFieldsButton(
+                expanded: _showAddMoreOptions,
+                onTap: () => setState(
+                  () => _showAddMoreOptions = !_showAddMoreOptions,
                 ),
               ),
               if (_showAddMoreOptions) ...[
@@ -579,18 +532,8 @@ class _AddSshKeyItemModalState extends ConsumerState<AddSshKeyItemModal> {
                 iconColor: const Color(0xFF6D63D6),
                 hintText: 'Add any notes about this item here.',
               ),
-              const SizedBox(height: 16),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'tags',
-                  style: itemText(
-                    12,
-                    const Color(0xFF6D63D6),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
+              const SizedBox(height: 14),
+              const TagsSectionHeader(),
               const SizedBox(height: 6),
               TagEditor(
                 tags: _tags,
@@ -606,14 +549,6 @@ class _AddSshKeyItemModalState extends ConsumerState<AddSshKeyItemModal> {
         footer: Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            LoginFooterButton(
-              label: 'Cancel',
-              backgroundColor: const Color(0xFFEBEEF3),
-              textColor: const Color(0xFF3E4B60),
-              borderColor: const Color(0xFFC0C9D4),
-              onTap: _isSaving ? null : _confirmClose,
-            ),
-            const SizedBox(width: 10),
             LoginFooterButton(
               label: _isSaving ? 'Saving...' : 'Save',
               backgroundColor: kPrimaryButtonColor,

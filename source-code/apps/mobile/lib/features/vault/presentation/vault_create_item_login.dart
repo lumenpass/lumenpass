@@ -563,32 +563,11 @@ class _AddLoginItemModalState extends ConsumerState<AddLoginItemModal> {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
-              child: Container(
-                height: 40,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF7F9FB),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFF8BA9D8), width: 2),
-                ),
-                alignment: Alignment.centerLeft,
-                child: TextField(
-                  controller: _titleController,
-                  maxLines: 1,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    color: Color(0xFF2E3138),
-                    fontWeight: FontWeight.w700,
-                  ),
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    isCollapsed: true,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
+              child: ItemTitleField(
+                controller: _titleController,
+                hintText: 'Login name',
               ),
             ),
           ],
@@ -604,82 +583,28 @@ class _AddLoginItemModalState extends ConsumerState<AddLoginItemModal> {
                 hintText: 'name@example.com',
               ),
               const SizedBox(height: 12),
-              // Password field with show/hide toggle
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        TablerIcons.key,
-                        size: 14,
-                        color: Color(0xFFC08A1A),
-                      ),
-                      const SizedBox(width: 6),
-                      const Text(
-                        'password',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF344054),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Container(
-                    height: 40,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF7F9FB),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFD0D8E2)),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _passwordController,
-                            maxLines: 1,
-                            obscureText: _obscurePassword,
-                            obscuringCharacter: '•',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF111827),
-                            ),
-                            decoration: const InputDecoration(
-                              hintText: 'Enter password',
-                              hintStyle: TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF98A2B3),
-                                fontWeight: FontWeight.w500,
-                              ),
-                              border: InputBorder.none,
-                              isCollapsed: true,
-                              contentPadding: EdgeInsets.zero,
-                            ),
-                          ),
-                        ),
-                        InkWell(
-                          onTap: () => setState(
-                            () => _obscurePassword = !_obscurePassword,
-                          ),
-                          borderRadius: BorderRadius.circular(999),
-                          child: Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: Icon(
-                              _obscurePassword
-                                  ? TablerIcons.eye
-                                  : TablerIcons.eye_off,
-                              size: 16,
-                              color: const Color(0xFF6B7280),
-                            ),
-                          ),
-                        ),
-                      ],
+              LoginFormField(
+                label: 'password',
+                controller: _passwordController,
+                icon: TablerIcons.key,
+                iconColor: const Color(0xFFC08A1A),
+                hintText: 'Enter password',
+                obscureText: _obscurePassword,
+                trailing: InkWell(
+                  onTap: () =>
+                      setState(() => _obscurePassword = !_obscurePassword),
+                  borderRadius: BorderRadius.circular(999),
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: Icon(
+                      _obscurePassword
+                          ? TablerIcons.eye
+                          : TablerIcons.eye_off,
+                      size: 18,
+                      color: const Color(0xFF64748B),
                     ),
                   ),
-                ],
+                ),
               ),
               const SizedBox(height: 12),
               LoginFormField(
@@ -730,38 +655,10 @@ class _AddLoginItemModalState extends ConsumerState<AddLoginItemModal> {
                     setState(() => _selectedCategoryUuid = value),
               ),
               const SizedBox(height: 12),
-              // + add more toggle
-              InkWell(
-                onTap: () =>
-                    setState(() => _showAddMoreOptions = !_showAddMoreOptions),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  height: 34,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE8EEF9),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      Text(
-                        '+ add more',
-                        style: itemText(
-                          12,
-                          const Color(0xFF3B6FD3),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const Spacer(),
-                      Icon(
-                        _showAddMoreOptions
-                            ? TablerIcons.chevron_up
-                            : TablerIcons.chevron_down,
-                        size: 14,
-                        color: const Color(0xFF6A7282),
-                      ),
-                    ],
-                  ),
+              AddMoreFieldsButton(
+                expanded: _showAddMoreOptions,
+                onTap: () => setState(
+                  () => _showAddMoreOptions = !_showAddMoreOptions,
                 ),
               ),
               if (_showAddMoreOptions) ...[
@@ -782,24 +679,14 @@ class _AddLoginItemModalState extends ConsumerState<AddLoginItemModal> {
                     const SizedBox(height: 10),
                 ],
               ],
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               AttachmentSection(
                 attachments: _attachments,
                 onAddPressed: _pickAttachments,
                 onRemove: _removeAttachment,
               ),
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'tags',
-                  style: itemText(
-                    12,
-                    const Color(0xFF6D63D6),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
+              const SizedBox(height: 12),
+              const TagsSectionHeader(),
               const SizedBox(height: 6),
               TagEditor(
                 tags: _tags,
@@ -815,14 +702,6 @@ class _AddLoginItemModalState extends ConsumerState<AddLoginItemModal> {
         footer: Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            LoginFooterButton(
-              label: 'Cancel',
-              backgroundColor: const Color(0xFFEBEEF3),
-              textColor: const Color(0xFF3E4B60),
-              borderColor: const Color(0xFFC0C9D4),
-              onTap: _isSaving ? null : _confirmClose,
-            ),
-            const SizedBox(width: 10),
             LoginFooterButton(
               label: _isSaving ? 'Saving...' : 'Save',
               backgroundColor: kPrimaryButtonColor,
@@ -857,33 +736,33 @@ class _TotpEditRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasTotp = totpAuthUrl != null && totpAuthUrl!.isNotEmpty;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: hasTotp ? const Color(0xFFF0F4FF) : const Color(0xFFF7F9FB),
-        borderRadius: BorderRadius.circular(10),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: hasTotp ? const Color(0xFFB2CCFF) : const Color(0xFFDDE3EC),
+          color: hasTotp ? const Color(0xFFB2CCFF) : const Color(0xFFE3E8EF),
         ),
       ),
       child: Row(
         children: <Widget>[
           Container(
-            width: 28,
-            height: 28,
+            width: 36,
+            height: 36,
             decoration: BoxDecoration(
               color: hasTotp
-                  ? const Color(0xFF444CE7)
-                  : const Color(0xFFE2E8F0),
-              borderRadius: BorderRadius.circular(7),
+                  ? kPrimaryButtonColor
+                  : const Color(0xFFEEF4F8),
+              borderRadius: BorderRadius.circular(10),
             ),
             alignment: Alignment.center,
             child: Icon(
               TablerIcons.clock,
-              size: 13,
-              color: hasTotp ? Colors.white : const Color(0xFF8A97AC),
+              size: 16,
+              color: hasTotp ? Colors.white : kPrimaryButtonColor,
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -891,8 +770,8 @@ class _TotpEditRow extends StatelessWidget {
                 Text(
                   '2FA / TOTP',
                   style: itemText(
-                    11,
-                    const Color(0xFF6B7280),
+                    13,
+                    const Color(0xFF111827),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -901,7 +780,7 @@ class _TotpEditRow extends StatelessWidget {
                   hasTotp ? 'Configured' : 'Not set',
                   style: itemText(
                     12,
-                    hasTotp ? const Color(0xFF3B5BDB) : const Color(0xFF9BA8BE),
+                    hasTotp ? kPrimaryButtonColor : const Color(0xFF64748B),
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -911,13 +790,13 @@ class _TotpEditRow extends StatelessWidget {
           if (hasTotp) ...<Widget>[
             InkWell(
               onTap: onRemoveTap,
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(8),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                 child: Text(
                   'Remove',
                   style: itemText(
-                    11,
+                    12,
                     const Color(0xFFE53E3E),
                     fontWeight: FontWeight.w600,
                   ),
@@ -928,14 +807,18 @@ class _TotpEditRow extends StatelessWidget {
           ],
           InkWell(
             onTap: onChangeTap,
-            borderRadius: BorderRadius.circular(6),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEEF4F8),
+                borderRadius: BorderRadius.circular(8),
+              ),
               child: Text(
                 hasTotp ? 'Change' : 'Add 2FA',
                 style: itemText(
-                  11,
-                  hasTotp ? const Color(0xFF3B5BDB) : const Color(0xFF444CE7),
+                  12,
+                  kPrimaryButtonColor,
                   fontWeight: FontWeight.w600,
                 ),
               ),

@@ -147,7 +147,7 @@ class _AddVaultSheetState extends ConsumerState<AddVaultSheet> {
                         width: 34,
                         height: 34,
                         decoration: BoxDecoration(
-                          color: Colors.black,
+                          color: _kInk,
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
@@ -2808,7 +2808,7 @@ class _StorageTargetPickerSheet extends StatelessWidget {
                         width: 34,
                         height: 34,
                         decoration: const BoxDecoration(
-                          color: Colors.black,
+                          color: _kInk,
                           shape: BoxShape.circle,
                         ),
                         child: Material(
