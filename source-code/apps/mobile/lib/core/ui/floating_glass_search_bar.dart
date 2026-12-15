@@ -187,6 +187,7 @@ class FloatingGlassSearchToolbar extends StatefulWidget {
     this.isLoading = false,
     this.addSemanticLabel = 'Add',
     this.height = 56,
+    this.circleDiameter,
     this.initiallyExpanded = false,
     this.forceActionButtonsVisible = false,
     this.useGlassEffect = true,
@@ -204,6 +205,9 @@ class FloatingGlassSearchToolbar extends StatefulWidget {
   final bool isLoading;
   final String addSemanticLabel;
   final double height;
+
+  /// Visual diameter of solid buttons, whose tap targets stay [height] square.
+  final double? circleDiameter;
   final bool initiallyExpanded;
   final bool forceActionButtonsVisible;
   final bool useGlassEffect;
@@ -356,6 +360,10 @@ class _FloatingGlassSearchToolbarState
         );
 
         final iconColor = widget.useGlassEffect ? _glassInk : Colors.white;
+        final compact = !widget.useGlassEffect && widget.circleDiameter != null;
+        final buttonGap = widget.circleDiameter == null
+            ? _gap
+            : math.max(0.0, _gap - (widget.height - widget.circleDiameter!));
 
         return Row(
           mainAxisAlignment: MainAxisAlignment.end,
@@ -424,24 +432,25 @@ class _FloatingGlassSearchToolbarState
                               )
                             : Icon(
                                 Icons.search_rounded,
-                                size: 25,
+                                size: compact ? 18 : 25,
                                 color: iconColor,
                               ),
                         onTap: _handleSearchTap,
                       ),
-                    if (widget.onSearchTap == null) const SizedBox(width: _gap),
+                    if (widget.onSearchTap == null)
+                      SizedBox(width: buttonGap),
                     _buildCircleButton(
                       key: widget.addKey,
                       semanticLabel: widget.addSemanticLabel,
                       icon: Icon(
                         Icons.add_rounded,
-                        size: 30,
+                        size: compact ? 20 : 30,
                         color: iconColor,
                       ),
                       onTap: widget.onAdd,
                     ),
                     for (final action in widget.actions) ...[
-                      const SizedBox(width: _gap),
+                      SizedBox(width: buttonGap),
                       _buildCircleButton(
                         key: action.key,
                         semanticLabel: action.semanticLabel,
@@ -449,7 +458,7 @@ class _FloatingGlassSearchToolbarState
                         onTap: () => _runAction(action),
                       ),
                     ],
-                    if (widget.showTrayToggle) const SizedBox(width: _gap),
+                    if (widget.showTrayToggle) SizedBox(width: buttonGap),
                   ],
                   if (widget.showTrayToggle)
                     _buildCircleButton(
@@ -457,19 +466,20 @@ class _FloatingGlassSearchToolbarState
                       semanticLabel: trayOpen ? 'Close' : 'Open actions',
                       icon: AnimatedSwitcher(
                         duration: const Duration(milliseconds: 180),
-                        transitionBuilder: (child, animation) => ScaleTransition(
-                          scale: animation,
-                          child: FadeTransition(
-                            opacity: animation,
-                            child: child,
-                          ),
-                        ),
+                        transitionBuilder: (child, animation) =>
+                            ScaleTransition(
+                              scale: animation,
+                              child: FadeTransition(
+                                opacity: animation,
+                                child: child,
+                              ),
+                            ),
                         child: Icon(
                           trayOpen
                               ? Icons.close_rounded
                               : Icons.view_list_rounded,
                           key: ValueKey<bool>(trayOpen),
-                          size: 28,
+                          size: compact ? 20 : 28,
                           color: iconColor,
                         ),
                       ),
@@ -483,7 +493,7 @@ class _FloatingGlassSearchToolbarState
                       semanticLabel: 'Close search',
                       icon: Icon(
                         Icons.close_rounded,
-                        size: 26,
+                        size: compact ? 18 : 26,
                         color: iconColor,
                       ),
                       onTap: _closeTray,
@@ -553,11 +563,7 @@ class _FloatingGlassSearchToolbarState
                 onTap: _clearSearch,
                 child: Padding(
                   padding: const EdgeInsets.all(2),
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 18,
-                    color: hintColor,
-                  ),
+                  child: Icon(Icons.close_rounded, size: 18, color: hintColor),
                 ),
               ),
             ),
@@ -620,6 +626,49 @@ class _FloatingGlassSearchToolbarState
     required VoidCallback? onTap,
   }) {
     if (!widget.useGlassEffect) {
+      final diameter = widget.circleDiameter;
+      if (diameter != null) {
+        return Semantics(
+          key: key,
+          container: true,
+          button: true,
+          enabled: onTap != null,
+          label: semanticLabel,
+          child: SizedBox.square(
+            dimension: widget.height,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Center(
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF0A3B48),
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Color(0x260A3B48),
+                          blurRadius: 10,
+                          offset: Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: SizedBox.square(dimension: diameter),
+                  ),
+                ),
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    splashColor: Colors.white.withValues(alpha: 0.18),
+                    onTap: onTap,
+                    child: Center(child: icon),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
       final button = Semantics(
         button: true,
         enabled: onTap != null,

@@ -121,7 +121,8 @@ class S3Service {
   void configure(S3Config config) {
     if (!config.isValid) {
       throw ArgumentError(
-          'S3Config is invalid: all required fields must be non-empty.');
+        'S3Config is invalid: all required fields must be non-empty.',
+      );
     }
     _config = config;
     _client = AwsS3Client(
@@ -133,7 +134,8 @@ class S3Service {
       sessionToken: config.sessionToken,
     );
     debugPrint(
-        '[S3Service] Configured for bucket "${config.bucketId}" in ${config.region}');
+      '[S3Service] Configured for bucket "${config.bucketId}" in ${config.region}',
+    );
   }
 
   void dispose() {
@@ -171,9 +173,7 @@ class S3Service {
     } on S3Exception {
       rethrow;
     } catch (e) {
-      throw S3Exception(
-        http.Response('Network error: $e', 0),
-      );
+      throw S3Exception(http.Response('Network error: $e', 0));
     }
   }
 
@@ -224,16 +224,19 @@ class S3Service {
         maxKeys: maxKeys,
       );
 
-      final objects = result?.contents
-              ?.map((c) => S3ObjectInfo(
-                    key: c.key ?? '',
-                    size: int.tryParse(c.size ?? '0'),
-                    lastModified: c.lastModified != null
-                        ? DateTime.tryParse(c.lastModified!)
-                        : null,
-                    eTag: c.eTag,
-                    storageClass: c.storageClass,
-                  ))
+      final objects =
+          result?.contents
+              ?.map(
+                (c) => S3ObjectInfo(
+                  key: c.key ?? '',
+                  size: int.tryParse(c.size ?? '0'),
+                  lastModified: c.lastModified != null
+                      ? DateTime.tryParse(c.lastModified!)
+                      : null,
+                  eTag: c.eTag,
+                  storageClass: c.storageClass,
+                ),
+              )
               .toList() ??
           [];
 
@@ -245,9 +248,7 @@ class S3Service {
     } on S3Exception {
       rethrow;
     } catch (e) {
-      throw S3Exception(
-        http.Response('List error: $e', 0),
-      );
+      throw S3Exception(http.Response('List error: $e', 0));
     }
   }
 
@@ -269,13 +270,11 @@ class S3Service {
   /// `CommonPrefixes` entries that S3 returns when a delimiter is supplied, so
   /// we issue the signed request ourselves and parse the folder prefixes out
   /// of the raw XML. This is what makes freshly created folders show up.
-  Future<List<String>> listPrefixes({
-    String prefix = '',
-    int? maxKeys,
-  }) async {
+  Future<List<String>> listPrefixes({String prefix = '', int? maxKeys}) async {
     final client = _requireClient;
-    final normalizedPrefix =
-        prefix.isEmpty ? '' : (prefix.endsWith('/') ? prefix : '$prefix/');
+    final normalizedPrefix = prefix.isEmpty
+        ? ''
+        : (prefix.endsWith('/') ? prefix : '$prefix/');
     try {
       final params = client.buildSignedGetParams(
         key: '',
@@ -297,8 +296,10 @@ class S3Service {
       final Set<String> prefixes = {};
 
       // Folders surface as <CommonPrefixes><Prefix>foo/</Prefix>…
-      final commonPrefixRegExp =
-          RegExp(r'<Prefix>([^<]*)</Prefix>', caseSensitive: false);
+      final commonPrefixRegExp = RegExp(
+        r'<Prefix>([^<]*)</Prefix>',
+        caseSensitive: false,
+      );
       final commonPrefixBlocks = RegExp(
         r'<CommonPrefixes>(.*?)</CommonPrefixes>',
         caseSensitive: false,
@@ -334,9 +335,7 @@ class S3Service {
     } on S3Exception {
       rethrow;
     } catch (e) {
-      throw S3Exception(
-        http.Response('List prefixes error: $e', 0),
-      );
+      throw S3Exception(http.Response('List prefixes error: $e', 0));
     }
   }
 
@@ -359,7 +358,8 @@ class S3Service {
     final testKey = '$normalizedPrefix.lumenpass-test-probe';
 
     final testData = Uint8List.fromList(
-        utf8.encode('LumenPass S3 writability probe — safe to delete.'));
+      utf8.encode('LumenPass S3 writability probe — safe to delete.'),
+    );
     await uploadObject(testKey, testData);
     try {
       await deleteObject(testKey);
@@ -390,8 +390,11 @@ class S3Service {
     final uri = Uri.https(host, unencodedPath);
 
     final datetime = SigV4.generateDatetime();
-    final credentialScope =
-        SigV4.buildCredentialScope(datetime, config.region, _service);
+    final credentialScope = SigV4.buildCredentialScope(
+      datetime,
+      config.region,
+      _service,
+    );
     // Compute SHA-256 of the raw binary payload — never utf8.decode binary data
     // because KDBX (and other binary files) are not valid UTF-8.
     final payloadHash = sha256.convert(data).toString();
@@ -409,8 +412,9 @@ class S3Service {
     // payload hash directly rather than going through buildCanonicalRequest,
     // which would hash it again and break the signature.
     final canonicalHeaders = SigV4.buildCanonicalHeaders(signedHeaders);
-    final canonicalSignedHeaders =
-        SigV4.buildCanonicalSignedHeaders(signedHeaders);
+    final canonicalSignedHeaders = SigV4.buildCanonicalSignedHeaders(
+      signedHeaders,
+    );
     final canonicalQueryString = SigV4.buildCanonicalQueryString({});
 
     final canonicalRequest = [
@@ -428,11 +432,19 @@ class S3Service {
       SigV4.hashCanonicalRequest(canonicalRequest),
     );
     final signingKey = SigV4.calculateSigningKey(
-        config.secretKey, datetime, config.region, _service);
+      config.secretKey,
+      datetime,
+      config.region,
+      _service,
+    );
     final signature = SigV4.calculateSignature(signingKey, stringToSign);
 
     final authorization = SigV4.buildAuthorizationHeader(
-        config.accessKey, credentialScope, signedHeaders, signature);
+      config.accessKey,
+      credentialScope,
+      signedHeaders,
+      signature,
+    );
 
     final putResponse = await http.put(
       uri,
@@ -465,16 +477,51 @@ class S3Service {
     }
   }
 
+  /// A plain S3 DELETE is permanent only if versioning was never enabled.
+  /// Fail closed if we can't verify this rather than creating a delete marker.
+  Future<void> permanentlyDeleteObject(String key) async {
+    final response = await _sendSignedRequest('GET', '', {'versioning': ''});
+    _checkResponseError(response);
+    final isVersioningConfiguration = RegExp(
+      r'<(?:\w+:)?VersioningConfiguration\b',
+    ).hasMatch(response.body);
+    final hasVersioningStatus = RegExp(
+      r'<(?:\w+:)?Status\b',
+    ).hasMatch(response.body);
+    if (!isVersioningConfiguration || hasVersioningStatus) {
+      throw StateError(
+        'LumenPass cannot permanently delete from this S3 bucket. '
+        'If versioning is enabled, delete the object versions in S3.',
+      );
+    }
+    await deleteObject(key);
+  }
+
   /// Deletes an object from S3 using a signed DELETE request.
   Future<void> deleteObject(String key) async {
+    final response = await _sendSignedRequest('DELETE', key, {});
+    if (response.statusCode != 204 && response.statusCode != 200) {
+      if (response.statusCode == 403) throw NoPermissionsException(response);
+      throw S3Exception(response);
+    }
+  }
+
+  Future<http.Response> _sendSignedRequest(
+    String method,
+    String key,
+    Map<String, String> query,
+  ) async {
     final config = _requireConfig;
     final host = config.host ?? 's3.${config.region}.amazonaws.com';
     final unencodedPath = '${config.bucketId}/$key';
-    final uri = Uri.https(host, unencodedPath);
+    final uri = Uri.https(host, unencodedPath, query.isEmpty ? null : query);
 
     final datetime = SigV4.generateDatetime();
-    final credentialScope =
-        SigV4.buildCredentialScope(datetime, config.region, _service);
+    final credentialScope = SigV4.buildCredentialScope(
+      datetime,
+      config.region,
+      _service,
+    );
     const emptyBody = '';
     final payloadHash = SigV4.hashCanonicalRequest(emptyBody);
 
@@ -487,9 +534,9 @@ class S3Service {
     };
 
     final canonicalRequest = SigV4.buildCanonicalRequest(
-      'DELETE',
+      method,
       '/$unencodedPath',
-      {},
+      query,
       signedHeaders,
       emptyBody,
     );
@@ -500,25 +547,30 @@ class S3Service {
       SigV4.hashCanonicalRequest(canonicalRequest),
     );
     final signingKey = SigV4.calculateSigningKey(
-        config.secretKey, datetime, config.region, _service);
+      config.secretKey,
+      datetime,
+      config.region,
+      _service,
+    );
     final signature = SigV4.calculateSignature(signingKey, stringToSign);
 
     final authorization = SigV4.buildAuthorizationHeader(
-        config.accessKey, credentialScope, signedHeaders, signature);
-
-    final deleteResponse = await http.delete(
-      uri,
-      headers: {
-        ...signedHeaders,
-        'Authorization': authorization,
-      },
+      config.accessKey,
+      credentialScope,
+      signedHeaders,
+      signature,
     );
 
-    if (deleteResponse.statusCode != 204 && deleteResponse.statusCode != 200) {
-      if (deleteResponse.statusCode == 403) {
-        throw NoPermissionsException(deleteResponse);
-      }
-      throw S3Exception(deleteResponse);
+    final client = http.Client();
+    try {
+      final request = http.Request(method, uri)..followRedirects = false;
+      request.headers.addAll({
+        ...signedHeaders,
+        'Authorization': authorization,
+      });
+      return await http.Response.fromStream(await client.send(request));
+    } finally {
+      client.close();
     }
   }
 

@@ -6,6 +6,7 @@ import 'package:lumenpass_core/lumenpass_core.dart';
 import '../application/vault_entries_providers.dart';
 import '../application/vault_items_list_providers.dart';
 import '../../../core/repository/providers.dart';
+import '../../../core/ui/app_svg_icons.dart';
 import 'vault_create_item_models.dart';
 import 'vault_create_item_shared.dart';
 
@@ -644,63 +645,10 @@ class _AddCreditCardItemModalState
               onTap: _pickItemIcon,
               iconTile: VaultSelectedItemIconTile(
                 presetId: _selectedItemIconPresetId,
-                fallback: Container(
+                fallback: const SizedBox(
                   width: 50,
                   height: 50,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0xFF91C8F9), Color(0xFF4FA9F3)],
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        top: 9,
-                        child: Container(
-                          height: 8,
-                          color: const Color(0xFF31455E),
-                        ),
-                      ),
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        top: 22,
-                        child: Container(
-                          height: 5,
-                          color: const Color(0xFFBEEBFF),
-                        ),
-                      ),
-                      Positioned(
-                        left: 8,
-                        bottom: 12,
-                        child: Container(
-                          width: 16,
-                          height: 3,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF1E88E5),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: 8,
-                        bottom: 7,
-                        child: Container(
-                          width: 10,
-                          height: 3,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF1E88E5),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  child: Center(child: CreditCardItemTypeSvgIcon(size: 46)),
                 ),
               ),
             ),

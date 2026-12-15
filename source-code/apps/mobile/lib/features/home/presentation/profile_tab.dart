@@ -2,30 +2,40 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/services/app_runtime_info.dart';
-
 import '../../../core/services/vault_auto_sync_controller.dart';
 import '../../../core/ui/app_snack_bar.dart';
-
+import '../../../core/ui/app_svg_icons.dart';
 import 'vault_settings_modal.dart';
-
-const Color _kBackground = Color(0xFFF4F9FA);
 
 const Color _kInk = Color(0xFF0A3B48);
 const Color _kText = Color(0xFF163640);
 const Color _kMuted = Color(0xFF6B858D);
 const Color _kBorder = Color(0xFFE3EAF0);
+const _kProfileButtonShape = RoundedRectangleBorder(
+  borderRadius: BorderRadius.all(Radius.circular(6)),
+);
 
 const double _kFloatingBottomNavClearance = 170;
 
 const String _kAppName = 'LumenPass';
 const String _kSupportEmail = 'staff@lumenpass.app';
 const String _kWebsiteUrl = 'https://www.lumenpass.app';
+const String _kSourceCodeUrl = 'https://github.com/lumenpass/lumenpass';
+const String _kLicenseUrl = 'https://www.apache.org/licenses/LICENSE-2.0';
 
 class ProfileTab extends ConsumerStatefulWidget {
-  const ProfileTab({super.key});
+  const ProfileTab({
+    super.key,
+    required this.headerContentTopPadding,
+    required this.onDeleteVault,
+  });
+
+  final double headerContentTopPadding;
+  final VoidCallback onDeleteVault;
 
   @override
   ConsumerState<ProfileTab> createState() => _ProfileTabState();
@@ -91,7 +101,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
 
   @override
   Widget build(BuildContext context) {
-    final topInset = MediaQuery.paddingOf(context).top;
+    final errorColor = Theme.of(context).colorScheme.error;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final bottomPadding =
         (bottomInset > 12 ? bottomInset + 12 : 24.0) +
@@ -105,36 +115,91 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
 
     return RefreshIndicator(
       onRefresh: _refreshVaultData,
+      edgeOffset: widget.headerContentTopPadding,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(16, topInset + 20, 16, bottomPadding),
+        padding: EdgeInsets.fromLTRB(
+          20,
+          widget.headerContentTopPadding,
+          20,
+          bottomPadding,
+        ),
         children: [
-          const Text(
-            'Profile',
-            style: TextStyle(
-              color: _kInk,
-              fontSize: 28,
-              fontWeight: FontWeight.w800,
-            ),
+          _ProfileSection(
+            title: 'Vault',
+            rows: [
+              _ProfileRow(
+                icon: const MenuSettingsSvgIcon(),
+                title: 'Settings',
+                subtitle: 'Manage preferences and security',
+                onTap: _openSettings,
+                trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+              ),
+              const _VaultSyncStatusRow(),
+            ],
           ),
-          const SizedBox(height: 6),
-          const Text(
-            'Manage vault preferences, security, support, and app information.',
-            style: TextStyle(color: _kMuted, fontSize: 14, height: 1.4),
+          const SizedBox(height: 12),
+          _ProfileSection(
+            title: 'Help & About',
+            rows: [
+              _ProfileRow(
+                icon: const _ProfileAssetIcon('email_support'),
+                title: 'Email support',
+                subtitle: _kSupportEmail,
+                onTap: _openSupportEmail,
+                trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+              ),
+              _ProfileRow(
+                icon: const _ProfileAssetIcon('website'),
+                title: 'Visit website',
+                subtitle: _kWebsiteUrl,
+                onTap: _openWebsite,
+                trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+              ),
+              _ProfileRow(
+                icon: const _ProfileAssetIcon('app_info'),
+                title: _kAppName,
+                subtitle:
+                    'Version $version ($build)\n© ${DateTime.now().year} $_kAppName',
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _ProfileSection(
+            title: 'Open Source',
+            rows: [
+              _ProfileRow(
+                icon: const _ProfileAssetIcon('github'),
+                title: 'Source code',
+                subtitle: _kSourceCodeUrl,
+                onTap: () => _openUrl(
+                  Uri.parse(_kSourceCodeUrl),
+                  fallback: 'Could not open the source repository.',
+                ),
+                trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+              ),
+              _ProfileRow(
+                icon: const Icon(Icons.description_outlined),
+                title: 'Source code license',
+                subtitle: 'Apache License 2.0',
+                onTap: () => _openUrl(
+                  Uri.parse(_kLicenseUrl),
+                  fallback: 'Could not open the license.',
+                ),
+                trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+              ),
+            ],
           ),
           const SizedBox(height: 20),
-          _ProfileMenuGroup(onSettings: _openSettings),
-          const SizedBox(height: 8),
-          const _VaultSyncStatusRow(),
-          const SizedBox(height: 24),
-          _ProfileCredits(
-            appName: _kAppName,
-            appVersion: version,
-            buildNumber: build,
-            supportEmail: _kSupportEmail,
-            website: _kWebsiteUrl,
-            onContactEmail: _openSupportEmail,
-            onOpenWebsite: _openWebsite,
+          OutlinedButton.icon(
+            onPressed: widget.onDeleteVault,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: errorColor,
+              side: BorderSide(color: errorColor.withValues(alpha: 0.35)),
+              shape: _kProfileButtonShape,
+            ),
+            icon: const VaultMenuDeleteSvgIcon(size: 20),
+            label: const Text('Delete this vault'),
           ),
         ],
       ),
@@ -142,153 +207,139 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
   }
 }
 
-class _ProfileMenuGroup extends StatelessWidget {
-  const _ProfileMenuGroup({required this.onSettings});
+class _ProfileSection extends StatelessWidget {
+  const _ProfileSection({required this.title, required this.rows});
 
-  final VoidCallback onSettings;
+  final String title;
+  final List<Widget> rows;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        child: InkWell(
-          onTap: onSettings,
-          borderRadius: BorderRadius.circular(18),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: _kBorder),
-              boxShadow: [
-                BoxShadow(
-                  color: _kInk.withValues(alpha: 0.06),
-                  blurRadius: 24,
-                  spreadRadius: -12,
-                  offset: const Offset(0, 14),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: _kBackground,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    Icons.settings_outlined,
-                    color: _kInk,
-                    size: 19,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Text(
-                    'Settings',
-                    style: TextStyle(
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w800,
-                      color: _kText,
-                      letterSpacing: 0,
-                    ),
-                  ),
-                ),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: _kMuted,
-                  size: 20,
-                ),
-              ],
-            ),
+    const radius = BorderRadius.all(Radius.circular(8));
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x100A3B48),
+            blurRadius: 14,
+            offset: Offset(0, 4),
           ),
+          BoxShadow(
+            color: Color(0x08000000),
+            blurRadius: 4,
+            offset: Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Card(
+        margin: EdgeInsets.zero,
+        color: Colors.white,
+        elevation: 0,
+        shape: const RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: _kBorder),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              color: _kInk,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            for (var index = 0; index < rows.length; index++) ...[
+              if (index > 0)
+                const Divider(
+                  height: 1,
+                  indent: 60,
+                  endIndent: 16,
+                  color: _kBorder,
+                ),
+              rows[index],
+            ],
+          ],
         ),
       ),
     );
   }
 }
 
-class _ProfileCredits extends StatelessWidget {
-  const _ProfileCredits({
-    required this.appName,
-    required this.appVersion,
-    required this.buildNumber,
-    required this.supportEmail,
-    required this.website,
-    required this.onContactEmail,
-    required this.onOpenWebsite,
-  });
+class _ProfileAssetIcon extends StatelessWidget {
+  const _ProfileAssetIcon(this.filename);
 
-  final String appName;
-  final String appVersion;
-  final String buildNumber;
-  final String supportEmail;
-  final String website;
-  final VoidCallback onContactEmail;
-  final VoidCallback onOpenWebsite;
+  final String filename;
 
   @override
   Widget build(BuildContext context) {
-    final year = DateTime.now().year;
+    return SvgPicture.asset(
+      'assets/icons/$filename.svg',
+      width: 20,
+      height: 20,
+      excludeFromSemantics: true,
+    );
+  }
+}
 
-    return Center(
-      child: Column(
-        children: [
-          Text(
-            '$appName • v$appVersion ($buildNumber)',
-            style: const TextStyle(
-              color: _kMuted,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
+class _ProfileRow extends StatelessWidget {
+  const _ProfileRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.subtitleColor = _kMuted,
+    this.onTap,
+    this.trailing,
+  });
+
+  final Widget icon;
+  final String title;
+  final String subtitle;
+  final Color subtitleColor;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      minTileHeight: 60,
+      minVerticalPadding: 6,
+      horizontalTitleGap: 12,
+      minLeadingWidth: 32,
+      leading: SizedBox.square(
+        dimension: 32,
+        child: Center(
+          child: IconTheme.merge(
+            data: const IconThemeData(size: 17, color: _kInk),
+            child: icon,
           ),
-          const SizedBox(height: 8),
-          InkWell(
-            onTap: onContactEmail,
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Text(
-                supportEmail,
-                style: const TextStyle(
-                  color: _kInk,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-          InkWell(
-            onTap: onOpenWebsite,
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              child: Text(
-                website,
-                style: const TextStyle(
-                  color: _kInk,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '© $year $appName',
-            style: const TextStyle(
-              color: _kMuted,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
+        ),
       ),
+      title: Text(
+        title,
+        style: textTheme.titleSmall?.copyWith(
+          color: _kText,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: textTheme.bodySmall?.copyWith(color: subtitleColor),
+      ),
+      onTap: onTap,
+      trailing: trailing,
+      iconColor: _kMuted,
     );
   }
 }
@@ -364,64 +415,20 @@ class _VaultSyncStatusRowState extends ConsumerState<_VaultSyncStatusRow>
               : formatLastSync(state.lastSyncAt));
     final labelColor = state.hasError ? const Color(0xFFEF4444) : _kMuted;
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.74),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _kBorder),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: state.hasError
-                  ? const Color(0xFFFFF1F1)
-                  : const Color(0xFFEAF5F7),
-              borderRadius: BorderRadius.circular(11),
-            ),
-            child: Icon(Icons.cloud_sync_outlined, size: 16, color: labelColor),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: labelColor,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0,
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          SizedBox(
-            width: 34,
-            height: 34,
-            child: Material(
-              color: Colors.transparent,
-              shape: const CircleBorder(),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: disabled ? null : _onPressed,
-                child: Center(
-                  child: RotationTransition(
-                    turns: _spin,
-                    child: Icon(
-                      Icons.refresh_rounded,
-                      size: 18,
-                      color: disabled ? _kMuted : _kInk,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
+    return _ProfileRow(
+      icon: const _ProfileAssetIcon('sync_status'),
+      title: 'Sync status',
+      subtitle: label,
+      subtitleColor: labelColor,
+      trailing: IconButton(
+        tooltip: state.hasError ? 'Retry sync' : 'Sync now',
+        onPressed: disabled ? null : _onPressed,
+        color: _kInk,
+        style: IconButton.styleFrom(shape: _kProfileButtonShape),
+        icon: RotationTransition(
+          turns: _spin,
+          child: const Icon(Icons.refresh_rounded, size: 18),
+        ),
       ),
     );
   }

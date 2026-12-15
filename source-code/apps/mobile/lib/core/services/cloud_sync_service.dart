@@ -44,6 +44,9 @@ class CloudSyncService {
 
   LocalStorageService? _storage;
   final Map<String, Future<void>> _inFlight = <String, Future<void>>{};
+  final _syncOperations = <String, Set<Future<void>>>{};
+  final _pausedPaths = <String>{};
+  final _deletedRecordIds = <String>{};
   final Map<String, CloudSyncStatus> _statuses = <String, CloudSyncStatus>{};
   final StreamController<CloudSyncStatus> _statusController =
       StreamController<CloudSyncStatus>.broadcast();
@@ -59,9 +62,10 @@ class CloudSyncService {
 
   // ── Public API ─────────────────────────────────────────────────────────────
 
-  Future<void> scheduleUpload(DatabaseRecord record) async {
-    if (!_isCloudBacked(record)) return;
+  Future<void> scheduleUpload(DatabaseRecord record) =>
+      _trackSync(record, () => _scheduleUpload(record));
 
+  Future<void> _scheduleUpload(DatabaseRecord record) async {
     _log(
       'scheduleUpload ${record.storageType} '
       'path=${_shortPath(record.databasePath)} '
@@ -81,8 +85,10 @@ class CloudSyncService {
     } catch (_) {}
   }
 
-  Future<void> flush(DatabaseRecord record) async {
-    if (!_isCloudBacked(record)) return;
+  Future<void> flush(DatabaseRecord record) =>
+      _trackSync(record, () => _flush(record));
+
+  Future<void> _flush(DatabaseRecord record) async {
     await awaitPending(record.databasePath);
     if (await isDirty(record.databasePath)) {
       await _ensureLoop(record);
@@ -96,9 +102,10 @@ class CloudSyncService {
     return v == 'true';
   }
 
-  Future<void> refreshFromCloud(DatabaseRecord record) async {
-    if (!_isCloudBacked(record)) return;
+  Future<void> refreshFromCloud(DatabaseRecord record) =>
+      _trackSync(record, () => _refreshFromCloud(record));
 
+  Future<void> _refreshFromCloud(DatabaseRecord record) async {
     _log(
       'refreshFromCloud start ${record.storageType} '
       '${_shortPath(record.databasePath)}',
@@ -206,7 +213,58 @@ class CloudSyncService {
     }
   }
 
+  /// Drains active uploads/downloads and rejects new ones until deletion ends.
+  Future<void> deleteWithoutSync(
+    DatabaseRecord record,
+    Future<void> Function() delete,
+  ) async {
+    final path = record.databasePath;
+    if (!_pausedPaths.add(path)) {
+      throw StateError('This vault is already being deleted.');
+    }
+    try {
+      final operations = _syncOperations[path]?.toList() ?? const [];
+      await Future.wait(
+        operations.map((operation) => operation.catchError((Object _) {})),
+      );
+      await delete();
+    } finally {
+      _pausedPaths.remove(path);
+    }
+  }
+
+  void stopSyncForDeletedVault(DatabaseRecord record) {
+    _deletedRecordIds.add(record.id);
+    _emit(CloudSyncStatus.idle(record.databasePath));
+  }
+
+  Future<void> clearDeletedVaultSyncState(String path) async {
+    await _storage?.delete(_dirtyKey(path));
+    await _storage?.delete(_remoteModifiedKey(path));
+  }
+
   // ── Internals ──────────────────────────────────────────────────────────────
+
+  Future<void> _trackSync(
+    DatabaseRecord record,
+    Future<void> Function() action,
+  ) async {
+    final path = record.databasePath;
+    if (!_isCloudBacked(record) ||
+        _pausedPaths.contains(path) ||
+        _deletedRecordIds.contains(record.id)) {
+      return;
+    }
+    final operations = _syncOperations.putIfAbsent(path, () => {});
+    final operation = Future<void>.sync(action);
+    operations.add(operation);
+    try {
+      await operation;
+    } finally {
+      operations.remove(operation);
+      if (operations.isEmpty) _syncOperations.remove(path);
+    }
+  }
 
   Future<void> _ensureLoop(DatabaseRecord record) {
     final path = record.databasePath;

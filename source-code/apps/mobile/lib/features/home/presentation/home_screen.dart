@@ -27,6 +27,8 @@ import '../../unlock/application/database_registry.dart';
 import '../../autofill/presentation/autofill_reminder_sheet.dart';
 import '../../settings/application/vault_security_provider.dart';
 import '../../startup/presentation/startup_router.dart';
+import '../../unlock/application/vault_deletion.dart';
+import '../../unlock/presentation/delete_vault_dialog.dart';
 import '../../unlock/presentation/unlock_vault_screen.dart';
 import '../../vault/application/vault_entries_providers.dart';
 import '../../vault/application/vault_items_list_providers.dart';
@@ -57,19 +59,20 @@ const _homeBorder = Color(0xFFE3EAF0);
 const _homeCardRadius = 12.0;
 const _homeCardHeaderBg = _homeInk;
 const _homeCardShadows = <BoxShadow>[
-  BoxShadow(
-    color: Color(0x100A3B48),
-    blurRadius: 14,
-    offset: Offset(0, 4),
-  ),
-  BoxShadow(
-    color: Color(0x08000000),
-    blurRadius: 4,
-    offset: Offset(0, 1),
-  ),
+  BoxShadow(color: Color(0x100A3B48), blurRadius: 14, offset: Offset(0, 4)),
+  BoxShadow(color: Color(0x08000000), blurRadius: 4, offset: Offset(0, 1)),
 ];
 const _floatingHeaderContentTopPadding = 74.0;
-const _homeContentBottomPadding = 96.0;
+// Keep the touch targets larger than the visible controls.
+const _bottomControlTapSize = kMinInteractiveDimension;
+const _homeContentBottomPadding = _bottomControlTapSize + 38.0;
+const _bottomControlScale = 0.75;
+const _bottomControlSize = 58.0 * _bottomControlScale;
+const _bottomControlIconSize = 24.0 * _bottomControlScale;
+const _bottomControlShadow = <BoxShadow>[
+  BoxShadow(color: Color(0x38000000), blurRadius: 14, offset: Offset(0, 4)),
+];
+const _floatingActionGap = 10.0;
 
 bool _entryIsLoginOrSecureNote(KdbxEntry entry) {
   final t = classifyVaultItemType(entry);
@@ -461,11 +464,7 @@ Future<void> _confirmLockVault(BuildContext context, WidgetRef ref) async {
   if (!context.mounted) return;
 
   if (lockedRecord != null) {
-    _openUnlockForVault(
-      context,
-      lockedRecord,
-      autoTriggerQuickUnlock: false,
-    );
+    _openUnlockForVault(context, lockedRecord, autoTriggerQuickUnlock: false);
     return;
   }
 
@@ -528,6 +527,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Timer? _autoLockTimer;
   late final AppLifecycleListener _lifecycleListener;
   bool _bottomNavCollapsed = false;
+  bool _vaultDeleteDialogOpen = false;
+  bool _vaultDeletionInProgress = false;
+  bool _autoLockInProgress = false;
   final ReleaseApiClient _releaseApi = ReleaseApiClient();
 
   @override
@@ -612,7 +614,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Future<void> _doAutoLockAsync() async {
-    if (!mounted) return;
+    if (!mounted || _vaultDeletionInProgress || _autoLockInProgress) return;
+    _autoLockInProgress = true;
+    try {
+      await _lockAfterTimeout();
+    } finally {
+      _autoLockInProgress = false;
+    }
+  }
+
+  Future<void> _lockAfterTimeout() async {
     final lockedRecord = ref.read(homeVaultRecordProvider);
     await ref.read(vaultWriteSchedulerProvider).flushNow();
     if (!mounted) return;
@@ -623,11 +634,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     _clearActiveVaultSession(ref);
 
     if (lockedRecord != null) {
-      _openUnlockForVault(
-        context,
-        lockedRecord,
-        autoTriggerQuickUnlock: false,
-      );
+      _openUnlockForVault(context, lockedRecord, autoTriggerQuickUnlock: false);
       return;
     }
 
@@ -637,6 +644,58 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     Navigator.of(
       context,
     ).pushNamedAndRemoveUntil(Routes.vaults, (route) => false);
+  }
+
+  Future<void> _deleteActiveVault() async {
+    if (_vaultDeleteDialogOpen || _autoLockInProgress) return;
+    final record = ref.read(homeVaultRecordProvider);
+    if (record == null) {
+      AppSnackBar.error(context, 'Could not identify the active vault.');
+      return;
+    }
+
+    final deletion = ref.read(createVaultDeletionProvider)(record);
+    _vaultDeleteDialogOpen = true;
+    try {
+      final deleted = await showDeleteVaultDialog(
+        context,
+        vaultName: record.nickname,
+        isLocal: record.storageType == 'local',
+        databaseDeletionStarted: () => deletion.databaseDeletionStarted,
+        onDelete: () async {
+          if (!mounted || _autoLockInProgress) {
+            throw StateError('The vault is locking. Unlock it and try again.');
+          }
+          _vaultDeletionInProgress = true;
+          _autoLockTimer?.cancel();
+          try {
+            await deletion.execute(
+              closeActiveVault: () => _clearActiveVaultSession(ref),
+            );
+          } catch (_) {
+            if (mounted && !deletion.databaseDeletionStarted) {
+              _vaultDeletionInProgress = false;
+              _resetAutoLockTimer();
+            }
+            rethrow;
+          }
+        },
+      );
+      if (!mounted || !deleted) return;
+
+      ref.read(mobileHomeTabProvider.notifier).state = MobileHomeTab.home;
+      unawaited(
+        Navigator.of(
+          context,
+        ).pushNamedAndRemoveUntil(Routes.vaults, (_) => false),
+      );
+    } finally {
+      _vaultDeleteDialogOpen = false;
+      _vaultDeletionInProgress = false;
+      if (mounted && ref.read(activeDatabaseProvider) != null) {
+        _resetAutoLockTimer();
+      }
+    }
   }
 
   void _collapseBottomNav() {
@@ -741,12 +800,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final isDeleting = ref.watch(vaultItemsIsDeletingProvider);
 
     return Scaffold(
-      backgroundColor: _homeBackground,
+      backgroundColor: _homeSurface,
       body: SafeArea(
-        top: tab != MobileHomeTab.profile,
         bottom: false,
         child: Stack(
           children: [
+            const Positioned.fill(child: ColoredBox(color: _homeBackground)),
             Column(
               children: [
                 Expanded(
@@ -774,19 +833,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                       MobileHomeTab.items => const VaultItemsTab(),
                       MobileHomeTab.totp => const _TotpTab(),
-                      MobileHomeTab.profile => const ProfileTab(),
+                      MobileHomeTab.profile => ProfileTab(
+                        headerContentTopPadding:
+                            _floatingHeaderContentTopPadding,
+                        onDeleteVault: _deleteActiveVault,
+                      ),
                     },
                   ),
                 ),
               ],
             ),
-            if (tab != MobileHomeTab.profile)
-              const Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                child: _TopBar(),
-              ),
+            if (tab != MobileHomeTab.totp)
+              const Positioned(left: 0, right: 0, top: 0, child: _TopBar()),
             Positioned(
               left: 0,
               right: 0,
@@ -882,18 +940,39 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
 
   String? _normalizeOtpAuth(String input) {
     final trimmed = input.trim();
-    if (trimmed.isEmpty) {
+    var uri = Uri.tryParse(trimmed);
+    if (uri?.scheme != 'otpauth') {
+      final secret = trimmed.replaceAll(RegExp(r'\s+'), '').toUpperCase();
+      uri = Uri(
+        scheme: 'otpauth',
+        host: 'totp',
+        path: '/Account',
+        queryParameters: {'secret': secret, 'issuer': 'Added manually'},
+      );
+    }
+    if (uri == null || uri.host != 'totp') return null;
+
+    try {
+      final params = uri.queryParameters;
+      final secret = params['secret'] ?? '';
+      final period = int.tryParse(params['period'] ?? '30');
+      final digits = int.tryParse(params['digits'] ?? '6');
+      final algorithm = (params['algorithm'] ?? 'SHA1').toUpperCase();
+      if (uri.pathSegments.isEmpty ||
+          !RegExp(r'^[A-Z2-7]{8,}=*$', caseSensitive: false).hasMatch(secret) ||
+          period == null ||
+          period <= 0 ||
+          digits == null ||
+          digits < 6 ||
+          digits > 8 ||
+          !const {'SHA1', 'SHA256', 'SHA512'}.contains(algorithm)) {
+        return null;
+      }
+      final url = uri.toString();
+      return _totpService.isValidOtpAuth(url) ? url : null;
+    } on FormatException {
       return null;
     }
-    final uri = Uri.tryParse(trimmed);
-    if (uri?.scheme == 'otpauth') {
-      return trimmed;
-    }
-    final clean = trimmed.replaceAll(' ', '').toUpperCase();
-    if (RegExp(r'^[A-Z2-7=]{8,}$').hasMatch(clean)) {
-      return 'otpauth://totp/Account?secret=$clean&issuer=Added manually';
-    }
-    return null;
   }
 
   ({String issuer, String account}) _parseOtpInfo(String url) {
@@ -901,7 +980,7 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
     if (uri == null) {
       return (issuer: '', account: '');
     }
-    final path = Uri.decodeComponent(uri.path.replaceFirst('/', '')).trim();
+    final path = uri.pathSegments.join('/').trim();
     String issuer = uri.queryParameters['issuer']?.trim() ?? '';
     String account = path;
     if (path.contains(':')) {
@@ -928,9 +1007,17 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
       );
       return;
     }
+    FocusScope.of(context).unfocus();
+    if (_otpauthUrl != normalized) {
+      _newTitleCtrl.clear();
+      _newEmailCtrl.clear();
+      _newWebsiteCtrl.clear();
+      _newItemDefaultsApplied = false;
+    }
     setState(() {
       _otpauthUrl = normalized;
       _error = null;
+      _now = DateTime.now();
       _step = _AddTotpStep.preview;
     });
     _startTimer();
@@ -997,22 +1084,6 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
     _newItemDefaultsApplied = true;
   }
 
-  bool _isOtpFieldKey(String key) {
-    final normalized = key.trim().toLowerCase();
-    return normalized == 'otp' ||
-        normalized == 'otpauth' ||
-        normalized == 'otp auth' ||
-        normalized.contains('otpauth') ||
-        normalized.contains('otp auth');
-  }
-
-  String _preferredOtpFieldKey(KdbxEntry entry) {
-    for (final field in entry.fields) {
-      if (_isOtpFieldKey(field.key)) return field.key;
-    }
-    return 'otp';
-  }
-
   List<KdbxEntry> _sortedEntries(List<KdbxEntry> entries) {
     final copy = List<KdbxEntry>.of(entries);
     copy.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
@@ -1039,31 +1110,6 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
           return terms.every(haystack.contains);
         })
         .toList(growable: false);
-  }
-
-  Future<void> _saveToExistingItem({
-    required KdbxEntry entry,
-    required String otpAuthUrl,
-  }) async {
-    final repository = ref.read(kdbxRepositoryProvider);
-    final preserved = <EntryField>[
-      for (final field in entry.fields)
-        if (!_isOtpFieldKey(field.key)) field,
-    ];
-    preserved.add(
-      EntryField(
-        key: _preferredOtpFieldKey(entry),
-        value: otpAuthUrl,
-        isProtected: true,
-        isStandard: true,
-      ),
-    );
-    await repository.updateEntry(
-      entryUuid: entry.uuid,
-      fields: preserved,
-      notes: entry.notes,
-      tags: List<String>.unmodifiable(entry.tags),
-    );
   }
 
   Future<void> _createNewItemWithTotp({required String otpAuthUrl}) async {
@@ -1093,7 +1139,7 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
       if (website.isNotEmpty && website != 'https://')
         EntryField(key: AppKdbxFieldKeys.url, value: website, isStandard: true),
       EntryField(
-        key: 'otp',
+        key: AppKdbxFieldKeys.otpAuth,
         value: otpAuthUrl,
         isProtected: true,
         isStandard: true,
@@ -1107,30 +1153,23 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
     final url = _otpauthUrl;
     if (url == null || url.trim().isEmpty || _isSaving) return;
 
+    FocusScope.of(context).unfocus();
     setState(() => _isSaving = true);
     try {
-      final entries = _sortedEntries(
-        ref
-            .read(vaultVisibleEntriesProvider)
-            .where(_entryIsLoginOrSecureNote)
-            .toList(),
-      );
+      final repository = ref.read(kdbxRepositoryProvider);
       if (_saveMode == _TotpSaveMode.existingItem) {
         final selectedUuid = _selectedEntryUuid;
-        if (selectedUuid == null) {
+        if (selectedUuid == null ||
+            !ref
+                .read(vaultVisibleEntriesProvider)
+                .any(
+                  (entry) =>
+                      entry.uuid == selectedUuid &&
+                      _entryIsLoginOrSecureNote(entry),
+                )) {
           throw const VaultStateException('Select an item to add 2FA');
         }
-        KdbxEntry? selected;
-        for (final entry in entries) {
-          if (entry.uuid == selectedUuid) {
-            selected = entry;
-            break;
-          }
-        }
-        if (selected == null) {
-          throw const VaultStateException('Selected item was not found');
-        }
-        await _saveToExistingItem(entry: selected, otpAuthUrl: url);
+        await repository.setEntryTotp(entryUuid: selectedUuid, otpAuthUrl: url);
       } else {
         if (_newTitleCtrl.text.trim().isEmpty) {
           throw const VaultStateException('Title is required');
@@ -1138,10 +1177,8 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
         await _createNewItemWithTotp(otpAuthUrl: url);
       }
 
-      final repository = ref.read(kdbxRepositoryProvider);
-      publishAndScheduleSave(ref, repository);
-
       if (!mounted) return;
+      publishAndScheduleSave(ref, repository);
       final success = _saveMode == _TotpSaveMode.existingItem
           ? '2FA code added to item'
           : 'New item with 2FA created';
@@ -1156,6 +1193,13 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
 
   @override
   Widget build(BuildContext context) {
+    final previousStep = switch (_step) {
+      _AddTotpStep.input => null,
+      _AddTotpStep.preview => _AddTotpStep.input,
+      _AddTotpStep.target => _AddTotpStep.preview,
+    };
+    final isTargetStep = _step == _AddTotpStep.target;
+
     return Material(
       type: MaterialType.transparency,
       child: GestureDetector(
@@ -1166,11 +1210,39 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 28),
           child: GestureDetector(
             onTap: () {},
-            child: switch (_step) {
-              _AddTotpStep.input => _buildInputStep(context),
-              _AddTotpStep.preview => _buildPreviewStep(context),
-              _AddTotpStep.target => _buildTargetStep(context),
-            },
+            child: SingleChildScrollView(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              child: Container(
+                width: MediaQuery.sizeOf(context).width - 32,
+                constraints: BoxConstraints(maxWidth: isTargetStep ? 560 : 520),
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFDFDFE),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: _homeCardShadows,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _TotpModalHeader(
+                      title: isTargetStep ? 'Save 2FA Code' : 'Add 2FA Code',
+                      onClose: widget.onClose,
+                      onBack: previousStep == null
+                          ? null
+                          : () => setState(() => _step = previousStep),
+                    ),
+                    switch (_step) {
+                      _AddTotpStep.input => _buildInputStep(context),
+                      _AddTotpStep.preview => _buildPreviewStep(),
+                      _AddTotpStep.target => _buildTargetStep(),
+                    },
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -1180,51 +1252,12 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
   Widget _buildInputStep(BuildContext context) {
     final canContinue = _manualCtrl.text.trim().isNotEmpty;
 
-    return Container(
-      width: MediaQuery.sizeOf(context).width - 32,
-      constraints: const BoxConstraints(maxWidth: 520),
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFDFDFE),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFDADFE8)),
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: Color(0x1C172033),
-            blurRadius: 44,
-            offset: Offset(0, 20),
-          ),
-        ],
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Text(
-                'Add 2FA Code',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: const Color(0xFF202939),
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const Spacer(),
-              InkWell(
-                onTap: widget.onClose,
-                borderRadius: BorderRadius.circular(999),
-                child: const Padding(
-                  padding: EdgeInsets.all(3),
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 18,
-                    color: Color(0xFF6E7687),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
           Text(
             'Scan QR with camera or paste an otpauth URL/setup key manually.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -1278,6 +1311,8 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
             controller: _manualCtrl,
             onChanged: (_) => setState(() => _error = null),
             onSubmitted: (_) => _goToPreview(),
+            autocorrect: false,
+            enableSuggestions: false,
             style: const TextStyle(
               color: Color(0xFF1F2937),
               fontSize: 13,
@@ -1359,75 +1394,23 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
     );
   }
 
-  Widget _buildPreviewStep(BuildContext context) {
+  Widget _buildPreviewStep() {
     final url = _otpauthUrl!;
     final info = _parseOtpInfo(url);
     final rawCode = _totpService.generateCode(url, timestamp: _now);
     final formattedCode = _formatTotpCode(rawCode);
     final seconds = _totpService.secondsRemaining(url, timestamp: _now);
     final countdownColor = _totpCountdownColor(seconds);
-    final progress = seconds / 30.0;
+    final period =
+        int.tryParse(Uri.parse(url).queryParameters['period'] ?? '') ?? 30;
+    final progress = seconds / period;
 
-    return Container(
-      width: MediaQuery.sizeOf(context).width - 32,
-      constraints: const BoxConstraints(maxWidth: 520),
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFDFDFE),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFDADFE8)),
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: Color(0x1C172033),
-            blurRadius: 44,
-            offset: Offset(0, 20),
-          ),
-        ],
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              InkWell(
-                onTap: () {
-                  setState(() => _step = _AddTotpStep.input);
-                },
-                borderRadius: BorderRadius.circular(999),
-                child: const Padding(
-                  padding: EdgeInsets.all(3),
-                  child: Icon(
-                    Icons.arrow_back_rounded,
-                    size: 18,
-                    color: Color(0xFF6E7687),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Add 2FA Code',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: const Color(0xFF202939),
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const Spacer(),
-              InkWell(
-                onTap: widget.onClose,
-                borderRadius: BorderRadius.circular(999),
-                child: const Padding(
-                  padding: EdgeInsets.all(3),
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 18,
-                    color: Color(0xFF6E7687),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1582,7 +1565,7 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
     );
   }
 
-  Widget _buildTargetStep(BuildContext context) {
+  Widget _buildTargetStep() {
     final entries = _sortedEntries(
       ref
           .watch(vaultVisibleEntriesProvider)
@@ -1597,68 +1580,22 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
     final formattedCode = _formatTotpCode(rawCode);
     final seconds = _totpService.secondsRemaining(url, timestamp: _now);
     final countdownColor = _totpCountdownColor(seconds);
+    final selected = entries
+        .where((entry) => entry.uuid == _selectedEntryUuid)
+        .firstOrNull;
+    final replacesTotp =
+        _saveMode == _TotpSaveMode.existingItem &&
+        selected != null &&
+        entryHasTotp(selected);
     final canSave =
-        !_isSaving &&
-        (_saveMode == _TotpSaveMode.newItem || _selectedEntryUuid != null);
+        !_isSaving && (_saveMode == _TotpSaveMode.newItem || selected != null);
 
-    return Container(
-      width: MediaQuery.sizeOf(context).width - 32,
-      constraints: const BoxConstraints(maxWidth: 560),
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFDFDFE),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFDADFE8)),
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: Color(0x1C172033),
-            blurRadius: 44,
-            offset: Offset(0, 20),
-          ),
-        ],
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              InkWell(
-                onTap: () => setState(() => _step = _AddTotpStep.preview),
-                borderRadius: BorderRadius.circular(999),
-                child: const Padding(
-                  padding: EdgeInsets.all(3),
-                  child: Icon(
-                    Icons.arrow_back_rounded,
-                    size: 18,
-                    color: Color(0xFF6E7687),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                'Save 2FA Code',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: const Color(0xFF202939),
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const Spacer(),
-              InkWell(
-                onTap: widget.onClose,
-                borderRadius: BorderRadius.circular(999),
-                child: const Padding(
-                  padding: EdgeInsets.all(3),
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 18,
-                    color: Color(0xFF6E7687),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1957,6 +1894,12 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
               ),
             ),
           ],
+          if (replacesTotp) ...[
+            const SizedBox(height: 10),
+            const Text(
+              'This item already has a 2FA code. Saving will replace it.',
+            ),
+          ],
           const SizedBox(height: 14),
           Row(
             children: [
@@ -1990,9 +1933,11 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
                   child: Text(
                     _isSaving
                         ? 'Saving...'
-                        : (_saveMode == _TotpSaveMode.existingItem
-                              ? 'Add To Item'
-                              : 'Create Item'),
+                        : switch (_saveMode) {
+                            _TotpSaveMode.existingItem =>
+                              replacesTotp ? 'Replace 2FA' : 'Add To Item',
+                            _TotpSaveMode.newItem => 'Create Item',
+                          },
                   ),
                 ),
               ),
@@ -2208,6 +2153,69 @@ class _PlaceholderTab extends StatelessWidget {
   }
 }
 
+class _TotpModalHeader extends StatelessWidget {
+  const _TotpModalHeader({
+    required this.title,
+    required this.onClose,
+    this.onBack,
+  });
+
+  final String title;
+  final VoidCallback onClose;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: _homeInk,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 2, 6, 2),
+        child: Row(
+          children: [
+            if (onBack != null)
+              IconButton(
+                tooltip: 'Back',
+                onPressed: onBack,
+                icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+              )
+            else
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8),
+                child: Icon(
+                  Icons.timer_outlined,
+                  size: 18,
+                  color: Colors.white,
+                ),
+              ),
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Close',
+              onPressed: onClose,
+              icon: const Icon(Icons.close_rounded, color: Colors.white),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final _totpGridModeProvider = StateProvider<bool>((ref) => false);
+
 class _TotpTab extends ConsumerStatefulWidget {
   const _TotpTab();
 
@@ -2218,6 +2226,8 @@ class _TotpTab extends ConsumerStatefulWidget {
 class _TotpTabState extends ConsumerState<_TotpTab>
     with WidgetsBindingObserver {
   static const _totp = TOTPService();
+  static const _cardRadius = BorderRadius.all(Radius.circular(10));
+  final _searchController = TextEditingController();
   Timer? _clock;
 
   /// Broadcast ticker. Using a [ValueNotifier] instead of `setState` on every
@@ -2225,9 +2235,9 @@ class _TotpTabState extends ConsumerState<_TotpTab>
   /// each second — the surrounding tab, search bar, and entry list stay put.
   late final ValueNotifier<DateTime> _nowNotifier;
 
-  // Cache TOTP codes per entry — codes only rotate every 30 s.
-  final Map<String, String?> _codeCache = {};
-  int _lastWindow = -1;
+  // Match both the saved secret and its own rotation window.
+  final Map<String, ({String? url, int expiresAt, String? code})> _codeCache =
+      {};
 
   @override
   void initState() {
@@ -2251,6 +2261,7 @@ class _TotpTabState extends ConsumerState<_TotpTab>
     WidgetsBinding.instance.removeObserver(this);
     _stopClock();
     _nowNotifier.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -2288,147 +2299,43 @@ class _TotpTabState extends ConsumerState<_TotpTab>
     _clock = null;
   }
 
-  String? _cachedCode(KdbxEntry entry, DateTime now) {
-    final window = now.millisecondsSinceEpoch ~/ 30000;
-    if (window != _lastWindow) {
-      _codeCache.clear();
-      _lastWindow = window;
+  String? _cachedCode(KdbxEntry entry, DateTime now, int secondsRemaining) {
+    final url = entry.otpAuthUrl;
+    final expiresAt = now.millisecondsSinceEpoch ~/ 1000 + secondsRemaining;
+    final cached = _codeCache[entry.uuid];
+    if (cached != null && cached.url == url && cached.expiresAt == expiresAt) {
+      return cached.code;
     }
-    return _codeCache.putIfAbsent(
-      entry.uuid,
-      () => _totp.generateCode(entry.otpAuthUrl, timestamp: now),
-    );
+    final code = _totp.generateCode(url, timestamp: now);
+    _codeCache[entry.uuid] = (url: url, expiresAt: expiresAt, code: code);
+    return code;
   }
 
-  /// Long-press action sheet for a TOTP row: Edit or Delete.
-  /// Styled to match the Password Generator sheet (bottom-up slide, white
-  /// header card with grab handle, icon + title, circular close button).
   Future<void> _showTotpActions(KdbxEntry entry) async {
+    FocusScope.of(context).unfocus();
     final action = await showModalBottomSheet<_TotpRowAction>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: _homeSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
+      ),
+      clipBehavior: Clip.antiAlias,
       builder: (sheetContext) {
-        final bottom = MediaQuery.paddingOf(sheetContext).bottom;
-        return Container(
-          decoration: const BoxDecoration(
-            color: Color(0xFFF7FAFC),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-            boxShadow: [
-              BoxShadow(
-                color: Color(0x290A2F3D),
-                blurRadius: 24,
-                offset: Offset(0, -4),
-              ),
-            ],
-          ),
+        final navigator = Navigator.of(sheetContext);
+        return SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-                  border: Border(bottom: BorderSide(color: Color(0xFFE1EAF0))),
-                ),
-                child: Stack(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Center(
-                            child: Container(
-                              width: 36,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFDCE6EC),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          Padding(
-                            padding: const EdgeInsets.only(right: 54),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFE5EFF3),
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  child: const Icon(
-                                    Icons.timelapse_rounded,
-                                    color: Color(0xFF0A3B48),
-                                    size: 22,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    entry.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(sheetContext)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(
-                                          color: _homeText,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Positioned(
-                      top: 12,
-                      right: 16,
-                      child: DecoratedBox(
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Color(0x180F172A),
-                              blurRadius: 12,
-                              offset: Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Material(
-                          color: Colors.white,
-                          shape: const CircleBorder(
-                            side: BorderSide(color: Color(0xFFD7E2E8)),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: () => Navigator.of(sheetContext).pop(),
-                            customBorder: const CircleBorder(),
-                            child: const SizedBox(
-                              width: 38,
-                              height: 38,
-                              child: Icon(
-                                Icons.close_rounded,
-                                color: Color(0xFF5E7180),
-                                size: 22,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              _TotpModalHeader(
+                title: entry.title,
+                onClose: () => navigator.pop(),
               ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(8, 8, 8, 12 + bottom),
+              SafeArea(
+                top: false,
+                minimum: const EdgeInsets.symmetric(vertical: 6),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -2436,16 +2343,20 @@ class _TotpTabState extends ConsumerState<_TotpTab>
                       icon: Icons.edit_rounded,
                       label: 'Edit Item',
                       description: 'Update name, credentials, or details',
-                      onTap: () =>
-                          Navigator.of(sheetContext).pop(_TotpRowAction.edit),
+                      onTap: () => navigator.pop(_TotpRowAction.edit),
+                    ),
+                    const Divider(
+                      height: 1,
+                      indent: 20,
+                      endIndent: 20,
+                      color: _homeBorder,
                     ),
                     _TotpActionTile(
                       icon: Icons.delete_rounded,
                       label: 'Delete Item',
                       description: 'Permanently remove this item',
                       isDestructive: true,
-                      onTap: () =>
-                          Navigator.of(sheetContext).pop(_TotpRowAction.delete),
+                      onTap: () => navigator.pop(_TotpRowAction.delete),
                     ),
                   ],
                 ),
@@ -2515,6 +2426,7 @@ class _TotpTabState extends ConsumerState<_TotpTab>
 
   @override
   Widget build(BuildContext context) {
+    final gridMode = ref.watch(_totpGridModeProvider);
     final entries = ref.watch(vaultVisibleEntriesProvider);
     final totpEntries =
         entries
@@ -2523,155 +2435,265 @@ class _TotpTabState extends ConsumerState<_TotpTab>
           ..sort(
             (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
           );
-    final filtered = totpEntries;
+    final activeUuids = totpEntries.map((entry) => entry.uuid).toSet();
+    _codeCache.removeWhere((uuid, _) => !activeUuids.contains(uuid));
+    final query = _searchController.text.trim().toLowerCase();
+    final terms = query.split(RegExp(r'\s+'));
+    final results = query.isEmpty
+        ? totpEntries
+        : totpEntries
+              .where((entry) {
+                final searchableText = [
+                  entry.title,
+                  entry.username,
+                  entry.url,
+                ].nonNulls.join(' ').toLowerCase();
+                return terms.every(searchableText.contains);
+              })
+              .toList(growable: false);
 
-    return Stack(
+    const contentPadding = EdgeInsets.fromLTRB(
+      20,
+      6,
+      20,
+      _homeContentBottomPadding + _bottomControlTapSize + _floatingActionGap,
+    );
+    const keyboardDismissBehavior = ScrollViewKeyboardDismissBehavior.onDrag;
+    Widget buildCard(BuildContext context, int index) =>
+        _buildCard(results[index], gridMode: gridMode);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Positioned.fill(
-          child: totpEntries.isEmpty
-              ? const _PlaceholderTab(
+        const _TopBar(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (_) => setState(() {}),
+                  autocorrect: false,
+                  textInputAction: TextInputAction.search,
+                  style: const TextStyle(color: _homeText, fontSize: 14),
+                  decoration: InputDecoration(
+                    hintText: 'Search authenticator items',
+                    hintStyle: const TextStyle(color: _homeMuted, fontSize: 14),
+                    prefixIcon: const Icon(
+                      Icons.search_rounded,
+                      color: _homeMuted,
+                      size: 20,
+                    ),
+                    suffixIcon: _searchController.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear authenticator search',
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () => setState(_searchController.clear),
+                          ),
+                    filled: true,
+                    fillColor: _homeSurface,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                    border: const OutlineInputBorder(borderRadius: _cardRadius),
+                    enabledBorder: const OutlineInputBorder(
+                      borderRadius: _cardRadius,
+                      borderSide: BorderSide(color: _homeBorder),
+                    ),
+                    focusedBorder: const OutlineInputBorder(
+                      borderRadius: _cardRadius,
+                      borderSide: BorderSide(color: _homeInk),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: gridMode
+                    ? 'Switch to list view'
+                    : 'Switch to grid view',
+                onPressed: () =>
+                    ref.read(_totpGridModeProvider.notifier).state = !gridMode,
+                style: IconButton.styleFrom(
+                  backgroundColor: _homeSurface,
+                  foregroundColor: _homeInk,
+                  side: const BorderSide(color: _homeBorder),
+                  shape: const RoundedRectangleBorder(
+                    borderRadius: _cardRadius,
+                  ),
+                  minimumSize: const Size.square(48),
+                ),
+                icon: Icon(
+                  gridMode ? Icons.view_list_rounded : Icons.grid_view_rounded,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: results.isEmpty
+              ? _PlaceholderTab(
                   title: 'TOTP',
-                  message: 'No items with TOTP in this vault yet.',
+                  message: totpEntries.isEmpty
+                      ? 'No items with TOTP in this vault yet.'
+                      : 'No matching authenticator items.',
+                )
+              : gridMode
+              ? GridView.builder(
+                  key: ValueKey(query),
+                  keyboardDismissBehavior: keyboardDismissBehavior,
+                  padding: contentPadding,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                    mainAxisExtent:
+                        62 + MediaQuery.textScalerOf(context).scale(26),
+                  ),
+                  itemBuilder: buildCard,
+                  itemCount: results.length,
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(
-                    20,
-                    _floatingHeaderContentTopPadding,
-                    20,
-                    _homeContentBottomPadding,
-                  ),
-                  itemBuilder: (context, index) {
-                    final entry = filtered[index];
-                    // Each row subscribes individually to the tick so only
-                    // the row body rebuilds every second — the list and
-                    // surrounding chrome do not.
-                    return RepaintBoundary(
-                      child: ValueListenableBuilder<DateTime>(
-                        valueListenable: _nowNotifier,
-                        builder: (context, now, _) {
-                          final rawCode = _cachedCode(entry, now);
-                          final secondsRemaining = _totp.secondsRemaining(
-                            entry.otpAuthUrl,
-                            timestamp: now,
-                          );
-                          final code = _formatTotpCode(rawCode);
-                          final accent = _totpCountdownColor(secondsRemaining);
-
-                          return Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(16),
-                              onTap: () async {
-                                final rawToCopy = (rawCode ?? '').replaceAll(
-                                  RegExp(r'\s+'),
-                                  '',
-                                );
-                                if (rawToCopy.isEmpty) {
-                                  return;
-                                }
-                                await Clipboard.setData(
-                                  ClipboardData(text: rawToCopy),
-                                );
-                                if (!context.mounted) return;
-                                AppSnackBar.success(
-                                  context,
-                                  'Copied TOTP for ${entry.title}',
-                                );
-                              },
-                              onLongPress: () {
-                                HapticFeedback.mediumImpact();
-                                _showTotpActions(entry);
-                              },
-                              child: Ink(
-                                padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  color: _homeSurface,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(color: _homeBorder),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        VaultEntryAvatar(
-                                          entry: entry,
-                                          size: 34,
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: Text(
-                                            entry.title,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              color: _homeText,
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: accent.withValues(
-                                              alpha: 0.12,
-                                            ),
-                                            borderRadius: BorderRadius.circular(
-                                              999,
-                                            ),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                Icons.timer_outlined,
-                                                size: 13,
-                                                color: accent,
-                                              ),
-                                              const SizedBox(width: 4),
-                                              Text(
-                                                '${secondsRemaining.toString().padLeft(2, '0')}s',
-                                                style: TextStyle(
-                                                  color: accent,
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Text(
-                                      code,
-                                      style: TextStyle(
-                                        color: accent,
-                                        fontSize: 34,
-                                        height: 1,
-                                        letterSpacing: 1.1,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    );
-                  },
-                  separatorBuilder: (_, index) => const SizedBox(height: 10),
-                  itemCount: filtered.length,
+                  key: ValueKey(query),
+                  keyboardDismissBehavior: keyboardDismissBehavior,
+                  padding: contentPadding,
+                  itemBuilder: buildCard,
+                  separatorBuilder: (_, _) => const SizedBox(height: 6),
+                  itemCount: results.length,
                 ),
         ),
       ],
+    );
+  }
+
+  Widget _buildCard(KdbxEntry entry, {required bool gridMode}) {
+    // Only visible cards subscribe to the countdown, not the search controls.
+    return ValueListenableBuilder<DateTime>(
+      valueListenable: _nowNotifier,
+      builder: (context, now, _) {
+        final secondsRemaining = _totp.secondsRemaining(
+          entry.otpAuthUrl,
+          timestamp: now,
+        );
+        final rawCode = _cachedCode(entry, now, secondsRemaining);
+        final accent = _totpCountdownColor(secondsRemaining);
+        final countdown = Text(
+          '${secondsRemaining.toString().padLeft(2, '0')}s',
+          style: TextStyle(
+            color: accent,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
+        );
+        final title = Row(
+          children: [
+            VaultEntryAvatar(entry: entry, size: 27),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                entry.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _homeText,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            if (!gridMode) ...[
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.timer_outlined, size: 13, color: accent),
+                    const SizedBox(width: 4),
+                    countdown,
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+        final code = Text(
+          _formatTotpCode(rawCode),
+          maxLines: 1,
+          style: TextStyle(
+            color: accent,
+            fontSize: gridMode ? 26 : 28,
+            height: 1,
+            letterSpacing: 1.1,
+            fontWeight: FontWeight.w800,
+          ),
+        );
+
+        return DecoratedBox(
+          decoration: const BoxDecoration(
+            borderRadius: _cardRadius,
+            boxShadow: _homeCardShadows,
+          ),
+          child: Material(
+            color: _homeSurface,
+            shape: const RoundedRectangleBorder(
+              borderRadius: _cardRadius,
+              side: BorderSide(color: _homeBorder),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              borderRadius: _cardRadius,
+              onTap: () async {
+                final rawToCopy = (rawCode ?? '').replaceAll(
+                  RegExp(r'\s+'),
+                  '',
+                );
+                if (rawToCopy.isEmpty) return;
+                await Clipboard.setData(ClipboardData(text: rawToCopy));
+                if (!context.mounted) return;
+                AppSnackBar.success(context, 'Copied TOTP for ${entry.title}');
+              },
+              onLongPress: () {
+                HapticFeedback.mediumImpact();
+                _showTotpActions(entry);
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    title,
+                    const SizedBox(height: 6),
+                    if (gridMode)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: code,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          countdown,
+                        ],
+                      )
+                    else
+                      code,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -2838,10 +2860,15 @@ class _TopBar extends ConsumerWidget {
 
     return Container(
       decoration: const BoxDecoration(
-        color: _homeBackground,
-        border: Border(
-          bottom: BorderSide(color: _homeBorder, width: 1),
-        ),
+        color: _homeSurface,
+        border: Border(bottom: BorderSide(color: _homeBorder)),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x0D0A3B48),
+            blurRadius: 8,
+            offset: Offset(0, 3),
+          ),
+        ],
       ),
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
       child: Row(
@@ -3286,11 +3313,7 @@ class _IconAction extends StatelessWidget {
     return Semantics(
       button: true,
       label: semanticLabel,
-      child: SizedBox(
-        width: 36,
-        height: 36,
-        child: Center(child: child),
-      ),
+      child: SizedBox(width: 36, height: 36, child: Center(child: child)),
     );
   }
 }
@@ -3589,7 +3612,7 @@ class _QuickAccessSection extends ConsumerWidget {
       _QuickCardData(
         title: 'Credit Cards',
         count: _formatStatisticCount(counts.creditCards),
-        iconWidget: circledIcon(const CreditCardSvgIcon(size: 22)),
+        iconWidget: const CreditCardSvgIcon(size: 34),
         startColor: const Color(0xFF4C78FF),
         endColor: const Color(0xFF2E57D7),
         accentColor: const Color(0xFFBCD2FF),
@@ -3704,48 +3727,49 @@ class _QuickAccessCard extends StatelessWidget {
                         Row(
                           children: [
                             card.iconWidget,
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              card.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                card.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const Spacer(),
-                      Text(
-                        card.count,
-                        style: Theme.of(context).textTheme.headlineMedium
-                            ?.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 30,
-                              height: 1,
-                            ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'items',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Colors.white.withValues(alpha: 0.86),
-                          fontWeight: FontWeight.w600,
+                          ],
                         ),
-                      ),
-                    ],
+                        const Spacer(),
+                        Text(
+                          card.count,
+                          style: Theme.of(context).textTheme.headlineMedium
+                              ?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 30,
+                                height: 1,
+                              ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'items',
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: Colors.white.withValues(alpha: 0.86),
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -3964,26 +3988,38 @@ class _BottomNavBarState extends ConsumerState<_BottomNavBar> {
 
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 4, 20, bottomInset > 0 ? 16 : 8),
-      child: AnimatedOpacity(
-        duration: _fadeDuration,
-        curve: Curves.easeInOut,
-        opacity: _visible ? 1 : 0,
-        // The glass background is shader-based, so wrapping the child in a
-        // RepaintBoundary rasterizes it into its own layer first. The opacity
-        // then fades that cached layer (background included) instead of
-        // compositing the shader directly, which would leave the bar opaque
-        // while only the icons faded.
-        child: RepaintBoundary(
-          child: _displayCollapsed
-              ? Align(
-                  alignment: Alignment.centerRight,
-                  child: _CollapsedBottomNavButton(
-                    icon: _bottomNavActiveIcon(tab),
-                    onTap: widget.onExpand,
-                  ),
-                )
-              : _buildExpandedBar(tab, select),
-        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (tab == MobileHomeTab.totp) ...[
+            Tooltip(
+              message: 'Add TOTP',
+              excludeFromSemantics: true,
+              child: _BlackFloatingCircleButton(
+                icon: Icons.add_rounded,
+                semanticLabel: 'Add TOTP',
+                onTap: () => showAddTotpOverlay(context),
+              ),
+            ),
+            const SizedBox(height: _floatingActionGap),
+          ],
+          AnimatedOpacity(
+            duration: _fadeDuration,
+            curve: Curves.easeInOut,
+            opacity: _visible ? 1 : 0,
+            // The glass background is shader-based, so wrapping the child in a
+            // RepaintBoundary rasterizes it into its own layer before fading.
+            child: RepaintBoundary(
+              child: _displayCollapsed
+                  ? _CollapsedBottomNavButton(
+                      icon: _bottomNavActiveIcon(tab),
+                      onTap: widget.onExpand,
+                    )
+                  : _buildExpandedBar(tab, select),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -3993,12 +4029,7 @@ class _BottomNavBarState extends ConsumerState<_BottomNavBar> {
     void Function(MobileHomeTab) select,
   ) {
     const items = <(MobileHomeTab, IconData, IconData, String)>[
-      (
-        MobileHomeTab.home,
-        Icons.house_rounded,
-        Icons.house_rounded,
-        'Home',
-      ),
+      (MobileHomeTab.home, Icons.house_rounded, Icons.house_rounded, 'Home'),
       (
         MobileHomeTab.items,
         Icons.grid_view_rounded,
@@ -4019,67 +4050,89 @@ class _BottomNavBarState extends ConsumerState<_BottomNavBar> {
       ),
     ];
 
+    const tabInset = 6.0 * _bottomControlScale;
+    const tabHeight = _bottomControlSize - 2 * tabInset;
+    const tabRadius = BorderRadius.all(Radius.circular(tabHeight / 2));
+
     return Row(
       children: [
         Expanded(
-          child: Container(
-            height: 58,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-            decoration: BoxDecoration(
-              color: _homeInk,
-              borderRadius: BorderRadius.circular(29),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.22),
-                  blurRadius: 14,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Row(
+          child: SizedBox(
+            height: _bottomControlTapSize,
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                for (final item in items)
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      selected: tab == item.$1,
-                      label: item.$4,
-                      child: Material(
-                        color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(23),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () => select(item.$1),
-                          borderRadius: BorderRadius.circular(23),
-                          splashColor: Colors.white.withValues(alpha: 0.16),
-                          highlightColor: Colors.white.withValues(alpha: 0.08),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            curve: Curves.easeOutCubic,
-                            decoration: BoxDecoration(
-                              color: tab == item.$1
-                                  ? Colors.white.withValues(alpha: 0.18)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(23),
-                            ),
-                            alignment: Alignment.center,
-                            child: Icon(
-                              tab == item.$1 ? item.$3 : item.$2,
-                              size: 24,
-                              color: tab == item.$1
-                                  ? Colors.white
-                                  : Colors.white.withValues(alpha: 0.56),
+                const Center(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: _homeInk,
+                      borderRadius: BorderRadius.all(
+                        Radius.circular(_bottomControlSize / 2),
+                      ),
+                      boxShadow: _bottomControlShadow,
+                    ),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: _bottomControlSize,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: tabInset),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final item in items)
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            selected: tab == item.$1,
+                            label: item.$4,
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                onTap: () => select(item.$1),
+                                borderRadius: tabRadius,
+                                splashColor: Colors.white.withValues(
+                                  alpha: 0.16,
+                                ),
+                                highlightColor: Colors.white.withValues(
+                                  alpha: 0.08,
+                                ),
+                                child: Center(
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 180),
+                                    curve: Curves.easeOutCubic,
+                                    width: double.infinity,
+                                    height: tabHeight,
+                                    decoration: BoxDecoration(
+                                      color: tab == item.$1
+                                          ? Colors.white.withValues(alpha: 0.18)
+                                          : Colors.transparent,
+                                      borderRadius: tabRadius,
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Icon(
+                                      tab == item.$1 ? item.$3 : item.$2,
+                                      size: _bottomControlIconSize,
+                                      color: tab == item.$1
+                                          ? Colors.white
+                                          : Colors.white.withValues(alpha: 0.56),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
+                    ],
                   ),
+                ),
               ],
             ),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: _floatingActionGap),
         _BlackFloatingCircleButton(
           icon: Icons.search_rounded,
           semanticLabel: 'Search',
@@ -4100,7 +4153,7 @@ class _CollapsedBottomNavButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return _BlackFloatingCircleButton(
       icon: icon,
-      iconSize: 26,
+      iconSize: 26.0 * _bottomControlScale,
       semanticLabel: 'Open navigation',
       onTap: onTap,
     );
@@ -4112,7 +4165,7 @@ class _BlackFloatingCircleButton extends StatelessWidget {
     required this.icon,
     required this.semanticLabel,
     required this.onTap,
-    this.iconSize = 24,
+    this.iconSize = _bottomControlIconSize,
   });
 
   final IconData icon;
@@ -4125,33 +4178,34 @@ class _BlackFloatingCircleButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: semanticLabel,
-      child: Container(
-        width: 58,
-        height: 58,
-        decoration: BoxDecoration(
-          color: _homeInk,
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.22),
-              blurRadius: 14,
-              offset: const Offset(0, 4),
+      child: SizedBox.square(
+        dimension: _bottomControlTapSize,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const Center(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: _homeInk,
+                  shape: BoxShape.circle,
+                  boxShadow: _bottomControlShadow,
+                ),
+                child: SizedBox.square(dimension: _bottomControlSize),
+              ),
+            ),
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                splashColor: Colors.white.withValues(alpha: 0.18),
+                highlightColor: Colors.white.withValues(alpha: 0.10),
+                onTap: onTap,
+                child: Center(
+                  child: Icon(icon, color: Colors.white, size: iconSize),
+                ),
+              ),
             ),
           ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            splashColor: Colors.white.withValues(alpha: 0.18),
-            highlightColor: Colors.white.withValues(alpha: 0.10),
-            onTap: onTap,
-            child: Center(
-              child: Icon(icon, color: Colors.white, size: iconSize),
-            ),
-          ),
         ),
       ),
     );

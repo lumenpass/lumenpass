@@ -1,28 +1,29 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
 
 import '../../../core/repository/providers.dart';
-import '../../../core/ui/floating_glass_search_bar.dart';
 import '../application/vault_entries_providers.dart';
 import '../application/vault_items_list_providers.dart';
 import 'vault_create_item.dart';
-import 'vault_entry_avatar.dart';
 import 'vault_entry_context_menu.dart';
+import 'vault_entry_list_tile.dart';
 import 'vault_item_details_modal.dart';
 
 const _screenBackground = Color(0xFFFDFDFE);
-const _screenBorder = Color(0xFFE8E8ED);
-const _sectionText = Color(0xFF7E7E84);
-const _titleText = Color(0xFF202124);
-const _subtitleText = Color(0xFF7A7B80);
+const _sectionText = Color(0xFF56717A);
+const _titleText = Color(0xFF163640);
+const _subtitleText = Color(0xFF6B7A83);
 const _sortAccent = Color(0xFF2F67E3);
-const _headerDivider = Color(0xFFE9E9EE);
-const _floatingSearchBottomInset = 8.0;
-const _floatingContentBottomPadding = 108.0;
+const _headerInk = Color(0xFF0A3B48);
+const _pageInset = 20.0;
+const _searchBorderColor = Color(0xFFE3EAF0);
+const _searchRadius = BorderRadius.all(Radius.circular(12));
+const _floatingContentBottomPadding = 84.0;
 
 /// Shared month-header formatter. Constructed once instead of per build so
 /// the (relatively expensive) intl pattern compilation doesn't run on every
@@ -140,105 +141,169 @@ class _VaultAllItemsScreenState extends ConsumerState<VaultAllItemsScreen> {
 
     return Scaffold(
       backgroundColor: _screenBackground,
-      body: SafeArea(
-        child: Stack(
-          children: [
-            Column(
-              children: [
-                Container(
-                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 18),
-                  decoration: const BoxDecoration(
-                    border: Border(bottom: BorderSide(color: _headerDivider)),
-                  ),
-                  child: _ScreenTopBar(
-                    title: widget.title,
-                    onBack: () => Navigator.of(context).maybePop(),
-                    onFilter: _showSortSheet,
-                  ),
-                ),
-                Expanded(
-                  child: RefreshIndicator(
-                    color: _sortAccent,
-                    onRefresh: () => refreshVaultSnapshot(ref),
-                    child: CustomScrollView(
-                      physics: const BouncingScrollPhysics(
-                        parent: AlwaysScrollableScrollPhysics(),
-                      ),
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      slivers: [
-                        if (items.isEmpty)
-                          SliverFillRemaining(
-                            hasScrollBody: false,
-                            child: _EmptyState(query: _query.trim()),
-                          )
-                        else
-                          SliverPadding(
-                            padding: EdgeInsets.fromLTRB(
-                              24,
-                              24,
-                              24,
-                              MediaQuery.paddingOf(context).bottom +
-                                  _floatingContentBottomPadding,
-                            ),
-                            sliver: SliverList(
-                              delegate: SliverChildBuilderDelegate((
-                                context,
-                                index,
-                              ) {
-                                final item = items[index];
-                                return switch (item) {
-                                  _VaultSectionHeaderItem() => Padding(
-                                    padding: EdgeInsets.only(
-                                      top: index == 0 ? 0 : 18,
-                                      bottom: 12,
-                                    ),
-                                    child: Text(
-                                      item.label,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: _sectionText,
-                                        letterSpacing: 0,
-                                      ),
-                                    ),
-                                  ),
-                                  _VaultEntryRowItem() => _VaultEntryRow(
-                                    entry: item.entry,
-                                    showDivider: item.showDivider,
-                                    onTap: () => _openEntryDetails(item.entry),
-                                    onLongPress: () =>
-                                        _showContextMenu(item.entry),
-                                  ),
-                                };
-                              }, childCount: items.length),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+      appBar: VaultBrowseAppBar(
+        title: widget.title,
+        sortAction: PopupMenuButton<_VaultAllItemsSort>(
+          tooltip: 'Sort items',
+          offset: const Offset(0, 44),
+          color: Colors.white,
+          elevation: 12,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          padding: EdgeInsets.zero,
+          icon: const Icon(Icons.sort_rounded, size: 18),
+          onSelected: (next) {
+            if (next == _sort) return;
+            setState(() {
+              _sort = next;
+            });
+          },
+          itemBuilder: (context) => [
+            _buildSortMenuItem(
+              value: _VaultAllItemsSort.newestFirst,
+              icon: Icons.schedule_rounded,
+              label: 'Newest first',
             ),
-            Positioned(
-              left: 24,
-              right: 24,
-              bottom:
-                  MediaQuery.paddingOf(context).bottom +
-                  _floatingSearchBottomInset,
-              child: FloatingGlassSearchToolbar(
-                controller: _searchController,
-                hintText: widget.title == 'All items'
-                    ? 'Find in All items'
-                    : 'Search in ${widget.title}',
-                onChanged: (_) {},
-                onAdd: () => showAddNewItemOverlay(context),
-                addSemanticLabel: 'Add item',
-                useGlassEffect: false,
+            _buildSortMenuItem(
+              value: _VaultAllItemsSort.oldestFirst,
+              icon: Icons.history_rounded,
+              label: 'Oldest first',
+            ),
+          ],
+        ),
+      ),
+      body: SafeArea(
+        top: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(_pageInset, 10, _pageInset, 6),
+              child: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _searchController,
+                builder: (context, value, _) {
+                  return TextField(
+                    controller: _searchController,
+                    autocorrect: false,
+                    textInputAction: TextInputAction.search,
+                    style: const TextStyle(color: _titleText, fontSize: 14),
+                    decoration: InputDecoration(
+                      hintText: widget.title == 'All items'
+                          ? 'Find in All items'
+                          : 'Search in ${widget.title}',
+                      hintStyle: const TextStyle(
+                        color: _subtitleText,
+                        fontSize: 14,
+                      ),
+                      prefixIcon: const Icon(
+                        Icons.search_rounded,
+                        color: _subtitleText,
+                        size: 20,
+                      ),
+                      suffixIcon: value.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Clear search',
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                              onPressed: () {
+                                _searchController.clear();
+                                _searchDebounceTimer?.cancel();
+                                if (_query.isNotEmpty) {
+                                  setState(() => _query = '');
+                                }
+                              },
+                            ),
+                      filled: true,
+                      fillColor: Colors.white,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                      border: const OutlineInputBorder(
+                        borderRadius: _searchRadius,
+                      ),
+                      enabledBorder: const OutlineInputBorder(
+                        borderRadius: _searchRadius,
+                        borderSide: BorderSide(color: _searchBorderColor),
+                      ),
+                      focusedBorder: const OutlineInputBorder(
+                        borderRadius: _searchRadius,
+                        borderSide: BorderSide(color: _headerInk),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            Expanded(
+              child: RefreshIndicator(
+                color: _sortAccent,
+                onRefresh: () => refreshVaultSnapshot(ref),
+                child: CustomScrollView(
+                  physics: const BouncingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
+                  ),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  slivers: [
+                    if (items.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: _EmptyState(query: _query.trim()),
+                      )
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(
+                          _pageInset,
+                          6,
+                          _pageInset,
+                          _floatingContentBottomPadding,
+                        ),
+                        sliver: SliverList(
+                          delegate: SliverChildBuilderDelegate((
+                            context,
+                            index,
+                          ) {
+                            final item = items[index];
+                            return switch (item) {
+                              _VaultSectionHeaderItem() => Padding(
+                                padding: EdgeInsets.only(
+                                  top: index == 0 ? 0 : 12,
+                                  bottom: 6,
+                                ),
+                                child: Text(
+                                  item.label,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: _sectionText,
+                                    letterSpacing: 0.35,
+                                  ),
+                                ),
+                              ),
+                              _VaultEntryRowItem() => CompactVaultEntryListTile(
+                                entry: item.entry,
+                                showDivider: item.showDivider,
+                                onTap: () => _openEntryDetails(item.entry),
+                                onLongPress: () => _showContextMenu(item.entry),
+                              ),
+                            };
+                          }, childCount: items.length),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ],
         ),
+      ),
+      floatingActionButton: FloatingActionButton(
+        tooltip: 'Add item',
+        onPressed: () => showAddNewItemOverlay(context),
+        backgroundColor: _headerInk,
+        foregroundColor: Colors.white,
+        elevation: 4,
+        shape: const CircleBorder(),
+        child: const Icon(Icons.add_rounded, size: 26),
       ),
     );
   }
@@ -430,22 +495,35 @@ class _VaultAllItemsScreenState extends ConsumerState<VaultAllItemsScreen> {
     );
   }
 
-  Future<void> _showSortSheet() {
-    return showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        return _SortSheet(
-          selected: _sort,
-          onSelected: (next) {
-            setState(() {
-              _sort = next;
-            });
-            Navigator.of(sheetContext).pop();
-          },
-        );
-      },
+  PopupMenuItem<_VaultAllItemsSort> _buildSortMenuItem({
+    required _VaultAllItemsSort value,
+    required IconData icon,
+    required String label,
+  }) {
+    final selected = _sort == value;
+    return PopupMenuItem<_VaultAllItemsSort>(
+      value: value,
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: _titleText),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: _titleText,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          if (selected)
+            const Icon(Icons.check_rounded, color: _sortAccent, size: 18)
+          else
+            const SizedBox(width: 18),
+        ],
+      ),
     );
   }
 }
@@ -476,174 +554,50 @@ KdbxGroup? _findGroupByUuid(KdbxGroup group, String uuid) {
   return null;
 }
 
-class _ScreenTopBar extends StatelessWidget {
-  const _ScreenTopBar({
-    required this.title,
-    required this.onBack,
-    required this.onFilter,
-  });
+/// Shared compact page header for vault browse and search.
+class VaultBrowseAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const VaultBrowseAppBar({super.key, required this.title, this.sortAction});
 
   final String title;
-  final VoidCallback onBack;
-  final VoidCallback onFilter;
+  final Widget? sortAction;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kMinInteractiveDimension);
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        _ActionCircleButton(
-          icon: Icons.arrow_back_ios_new_rounded,
-          onTap: onBack,
+    return AppBar(
+      toolbarHeight: preferredSize.height,
+      leadingWidth: 56,
+      titleSpacing: 4,
+      centerTitle: true,
+      backgroundColor: _headerInk,
+      foregroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
+      systemOverlayStyle: SystemUiOverlayStyle.light,
+      leading: Padding(
+        padding: const EdgeInsetsDirectional.only(start: 8),
+        child: IconButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          icon: const BackButtonIcon(),
+          iconSize: 18,
+          onPressed: () => Navigator.of(context).maybePop(),
         ),
-        Expanded(
-          child: Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              color: _titleText,
-            ),
-          ),
-        ),
-        _ActionCircleButton(
-          icon: Icons.sort_rounded,
-          onTap: onFilter,
-          backgroundColor: const Color(0xFF2F3034),
-          iconColor: Colors.white,
-          iconSize: 22,
-        ),
+      ),
+      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      titleTextStyle: const TextStyle(
+        color: Colors.white,
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+      ),
+      actionsPadding: const EdgeInsetsDirectional.only(end: 8),
+      actions: [
+        if (sortAction != null)
+          sortAction!
+        else
+          const SizedBox(width: kMinInteractiveDimension),
       ],
-    );
-  }
-}
-
-class _ActionCircleButton extends StatelessWidget {
-  const _ActionCircleButton({
-    required this.icon,
-    required this.onTap,
-    this.backgroundColor = Colors.white,
-    this.iconColor = Colors.black87,
-    this.iconSize = 24,
-  });
-
-  final IconData icon;
-  final VoidCallback onTap;
-  final Color backgroundColor;
-  final Color iconColor;
-  final double iconSize;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        shape: BoxShape.circle,
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x11000000),
-            blurRadius: 28,
-            offset: Offset(0, 10),
-          ),
-        ],
-      ),
-      child: SizedBox(
-        width: 56,
-        height: 56,
-        child: Material(
-          color: Colors.transparent,
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: Center(
-              child: Icon(icon, size: iconSize, color: iconColor),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _VaultEntryRow extends StatelessWidget {
-  const _VaultEntryRow({
-    required this.entry,
-    required this.showDivider,
-    required this.onTap,
-    required this.onLongPress,
-  });
-
-  final KdbxEntry entry;
-  final bool showDivider;
-  final VoidCallback onTap;
-  final VoidCallback onLongPress;
-
-  @override
-  Widget build(BuildContext context) {
-    final itemType = classifyVaultItemType(entry);
-    final subtitle = vaultEntryListSubtitle(entry, itemType);
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: showDivider ? _screenBorder : Colors.transparent,
-              ),
-            ),
-          ),
-          child: Row(
-            children: [
-              VaultEntryAvatar(entry: entry, size: 34, itemType: itemType),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      entry.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w500,
-                        color: _titleText,
-                      ),
-                    ),
-                    if (subtitle.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w400,
-                          color: _subtitleText,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Icon(
-                Icons.chevron_right_rounded,
-                size: 30,
-                color: Color(0xFFD0D0D6),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -707,99 +661,6 @@ class _EmptyState extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SortSheet extends StatelessWidget {
-  const _SortSheet({required this.selected, required this.onSelected});
-
-  final _VaultAllItemsSort selected;
-  final ValueChanged<_VaultAllItemsSort> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        child: Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 18, 20, 12),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Sort items',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: _titleText,
-                    ),
-                  ),
-                ),
-              ),
-              _SortOptionTile(
-                label: 'Newest first',
-                selected: selected == _VaultAllItemsSort.newestFirst,
-                onTap: () => onSelected(_VaultAllItemsSort.newestFirst),
-              ),
-              _SortOptionTile(
-                label: 'Oldest first',
-                selected: selected == _VaultAllItemsSort.oldestFirst,
-                onTap: () => onSelected(_VaultAllItemsSort.oldestFirst),
-              ),
-              const SizedBox(height: 12),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SortOptionTile extends StatelessWidget {
-  const _SortOptionTile({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                    color: _titleText,
-                  ),
-                ),
-              ),
-              if (selected)
-                const Icon(Icons.check_rounded, color: _sortAccent, size: 22),
-            ],
-          ),
         ),
       ),
     );

@@ -7,20 +7,19 @@ import 'package:lumenpass_core/lumenpass_core.dart';
 
 import '../application/vault_entries_providers.dart';
 import '../application/vault_items_list_providers.dart';
-import 'vault_entry_avatar.dart';
+import 'vault_all_items_screen.dart' show VaultBrowseAppBar;
 import 'vault_entry_context_menu.dart';
+import 'vault_entry_list_tile.dart';
 import 'vault_item_details_modal.dart';
 
 const _searchBackground = Color(0xFFFDFDFE);
-const _searchInk = Color(0xFF020204);
-const _searchText = Color(0xFF202124);
-const _searchMuted = Color(0xFF7A7B80);
-const _searchDivider = Color(0xFFE8E8ED);
+const _searchInk = Color(0xFF0A3B48);
+const _searchText = Color(0xFF163640);
+const _searchMuted = Color(0xFF6B7A83);
 const _searchAccent = Color(0xFF2F67E3);
-const _headerDivider = Color(0xFFE9E9EE);
-const _sectionText = Color(0xFF7E7E84);
-const _bottomBarHeight = 64.0;
-const _bottomContentPadding = 108.0;
+const _sectionText = Color(0xFF56717A);
+const _pageInset = 20.0;
+const _bottomContentPadding = 72.0;
 const _floatingSearchBottomInset = 8.0;
 
 Future<void> openVaultSearchScreen(BuildContext context) {
@@ -97,108 +96,96 @@ class _VaultSearchScreenState extends ConsumerState<VaultSearchScreen> {
     return Scaffold(
       backgroundColor: _searchBackground,
       resizeToAvoidBottomInset: true,
+      appBar: const VaultBrowseAppBar(title: 'Search for items'),
       body: SafeArea(
+        top: false,
         child: Stack(
           children: [
-            Column(
-              children: [
-                Container(
-                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 18),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(bottom: BorderSide(color: _headerDivider)),
+            Positioned.fill(
+              child: RefreshIndicator(
+                color: _searchAccent,
+                onRefresh: () => refreshVaultSnapshot(ref),
+                child: CustomScrollView(
+                  physics: const BouncingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
                   ),
-                  child: _ScreenTopBar(
-                    title: 'Search for items',
-                    onBack: () => Navigator.of(context).maybePop(),
-                  ),
-                ),
-                Expanded(
-                  child: RefreshIndicator(
-                    color: _searchAccent,
-                    onRefresh: () => refreshVaultSnapshot(ref),
-                    child: CustomScrollView(
-                      physics: const BouncingScrollPhysics(
-                        parent: AlwaysScrollableScrollPhysics(),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(
+                        _pageInset,
+                        14,
+                        _pageInset,
+                        0,
                       ),
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      slivers: [
-                        SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(24, 48, 24, 0),
-                          sliver: SliverToBoxAdapter(
-                            child: Text(
-                              _query.trim().isEmpty
-                                  ? 'Recent items'
-                                  : 'Search results',
-                              style: const TextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.w800,
-                                color: _searchText,
-                                letterSpacing: 0,
-                              ),
-                            ),
+                      sliver: SliverToBoxAdapter(
+                        child: Text(
+                          _query.trim().isEmpty
+                              ? 'Recent items'
+                              : 'Search results',
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: _searchText,
+                            letterSpacing: 0,
                           ),
                         ),
-                        if (items.isEmpty)
-                          SliverFillRemaining(
-                            hasScrollBody: false,
-                            child: _SearchEmptyState(query: _query.trim()),
-                          )
-                        else
-                          SliverPadding(
-                            padding: EdgeInsets.fromLTRB(
-                              24,
-                              20,
-                              24,
-                              MediaQuery.paddingOf(context).bottom +
-                                  _bottomContentPadding,
-                            ),
-                            sliver: SliverList(
-                              delegate: SliverChildBuilderDelegate((
-                                context,
-                                index,
-                              ) {
-                                final item = items[index];
-                                return switch (item) {
-                                  _VaultSectionHeaderItem() => Padding(
-                                    padding: EdgeInsets.only(
-                                      top: index == 0 ? 0 : 18,
-                                      bottom: 12,
-                                    ),
-                                    child: Text(
-                                      item.label,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                        color: _sectionText,
-                                        letterSpacing: 0,
-                                      ),
-                                    ),
-                                  ),
-                                  _VaultEntryRowItem() => _VaultSearchRow(
-                                    entry: item.entry,
-                                    showDivider: item.showDivider,
-                                    onTap: () => _openEntryDetails(item.entry),
-                                    onLongPress: () =>
-                                        _showContextMenu(item.entry),
-                                  ),
-                                };
-                              }, childCount: items.length),
-                            ),
-                          ),
-                      ],
+                      ),
                     ),
-                  ),
+                    if (items.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: _SearchEmptyState(query: _query.trim()),
+                      )
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(
+                          _pageInset,
+                          10,
+                          _pageInset,
+                          _bottomContentPadding,
+                        ),
+                        sliver: SliverList(
+                          delegate: SliverChildBuilderDelegate((
+                            context,
+                            index,
+                          ) {
+                            final item = items[index];
+                            return switch (item) {
+                              _VaultSectionHeaderItem() => Padding(
+                                padding: EdgeInsets.only(
+                                  top: index == 0 ? 0 : 12,
+                                  bottom: 6,
+                                ),
+                                child: Text(
+                                  item.label,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: _sectionText,
+                                    letterSpacing: 0.35,
+                                  ),
+                                ),
+                              ),
+                              _VaultEntryRowItem() => CompactVaultEntryListTile(
+                                entry: item.entry,
+                                showDivider: item.showDivider,
+                                onTap: () => _openEntryDetails(item.entry),
+                                onLongPress: () => _showContextMenu(item.entry),
+                              ),
+                            };
+                          }, childCount: items.length),
+                        ),
+                      ),
+                  ],
                 ),
-              ],
+              ),
             ),
             Positioned(
-              left: 24,
-              right: 24,
-              bottom:
-                  MediaQuery.paddingOf(context).bottom +
-                  _floatingSearchBottomInset,
+              left: _pageInset,
+              right: _pageInset,
+              bottom: _floatingSearchBottomInset,
               child: _SearchBottomBar(controller: _searchController),
             ),
           ],
@@ -333,156 +320,6 @@ class _VaultSearchScreenState extends ConsumerState<VaultSearchScreen> {
   }
 }
 
-class _ScreenTopBar extends StatelessWidget {
-  const _ScreenTopBar({required this.title, required this.onBack});
-
-  final String title;
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        _ActionCircleButton(
-          icon: Icons.arrow_back_ios_new_rounded,
-          onTap: onBack,
-        ),
-        Expanded(
-          child: Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              color: _searchText,
-            ),
-          ),
-        ),
-        const SizedBox(width: 56, height: 56),
-      ],
-    );
-  }
-}
-
-class _ActionCircleButton extends StatelessWidget {
-  const _ActionCircleButton({required this.icon, required this.onTap});
-
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        shape: BoxShape.circle,
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x11000000),
-            blurRadius: 28,
-            offset: Offset(0, 10),
-          ),
-        ],
-      ),
-      child: SizedBox(
-        width: 56,
-        height: 56,
-        child: Material(
-          color: Colors.transparent,
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: Center(child: Icon(icon, size: 24, color: Colors.black87)),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _VaultSearchRow extends StatelessWidget {
-  const _VaultSearchRow({
-    required this.entry,
-    required this.showDivider,
-    required this.onTap,
-    required this.onLongPress,
-  });
-
-  final KdbxEntry entry;
-  final bool showDivider;
-  final VoidCallback onTap;
-  final VoidCallback onLongPress;
-
-  @override
-  Widget build(BuildContext context) {
-    final itemType = classifyVaultItemType(entry);
-    final subtitle = vaultEntryListSubtitle(entry, itemType);
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: showDivider ? _searchDivider : Colors.transparent,
-              ),
-            ),
-          ),
-          child: Row(
-            children: [
-              VaultEntryAvatar(entry: entry, size: 34, itemType: itemType),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      entry.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w500,
-                        color: _searchText,
-                      ),
-                    ),
-                    if (subtitle.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w400,
-                          color: _searchMuted,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Icon(
-                Icons.chevron_right_rounded,
-                size: 30,
-                color: Color(0xFFD0D0D6),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _SearchBottomBar extends StatelessWidget {
   const _SearchBottomBar({required this.controller});
 
@@ -490,56 +327,49 @@ class _SearchBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: _bottomBarHeight,
-      child: Align(
-        alignment: Alignment.center,
-        child: Container(
-          height: 56,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(32),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x12000000),
-                blurRadius: 28,
-                offset: Offset(0, 12),
-              ),
-            ],
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x140A3B48),
+            blurRadius: 10,
+            offset: Offset(0, 3),
           ),
-          child: TextField(
-            controller: controller,
-            cursorColor: _searchInk,
-            textInputAction: TextInputAction.search,
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w400,
-              letterSpacing: 0,
-              color: _searchText,
-            ),
-            decoration: InputDecoration(
-              hintText: 'Search in vault',
-              hintStyle: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w400,
-                letterSpacing: 0,
-                color: Color(0xFF797B80),
-              ),
-              prefixIcon: const Padding(
-                padding: EdgeInsets.only(left: 16, right: 8),
-                child: Icon(Icons.search_rounded, size: 30, color: _searchInk),
-              ),
-              prefixIconConstraints: const BoxConstraints(
-                minWidth: 58,
-                minHeight: 56,
-              ),
-              border: InputBorder.none,
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(
-                vertical: 15,
-                horizontal: 4,
-              ),
-            ),
+        ],
+      ),
+      child: TextField(
+        controller: controller,
+        cursorColor: _searchInk,
+        textInputAction: TextInputAction.search,
+        style: const TextStyle(fontSize: 14, color: _searchText),
+        decoration: InputDecoration(
+          hintText: 'Search in vault',
+          hintStyle: const TextStyle(fontSize: 14, color: _searchMuted),
+          prefixIcon: const Icon(
+            Icons.search_rounded,
+            size: 20,
+            color: _searchInk,
+          ),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 40,
+            minHeight: kMinInteractiveDimension,
+          ),
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: kVaultListRowBorder),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: _searchInk),
+          ),
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(
+            vertical: 10,
+            horizontal: 12,
           ),
         ),
       ),
@@ -558,7 +388,7 @@ class _SearchEmptyState extends StatelessWidget {
 
     return Center(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(34, 120, 34, _bottomContentPadding),
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, _bottomContentPadding),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

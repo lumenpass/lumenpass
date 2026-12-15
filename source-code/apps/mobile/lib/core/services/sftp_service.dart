@@ -432,6 +432,18 @@ class SftpService {
     return remotePath;
   }
 
+  Future<void> deleteDatabaseFile(String remotePath) async {
+    final cfg = _requireConfig();
+    await _withSftp(cfg, (sftp) async {
+      final path = _absolute(remotePath, cfg);
+      final attrs = await sftp.stat(path, followLink: false);
+      if (!attrs.isFile) {
+        throw StateError('The SFTP item is not a database file.');
+      }
+      await sftp.remove(path);
+    });
+  }
+
   Future<void> deleteFile(String remotePath) async {
     final cfg = _requireConfig();
     await _withSftp(cfg, (sftp) async {

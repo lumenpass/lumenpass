@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 enum SnackBarVariant { success, error, info }
 
 abstract final class AppSnackBar {
-  static const _defaultDuration = Duration(seconds: 15);
+  static const _defaultDuration = Duration(seconds: 3);
+  static const _defaultDelay = Duration(seconds: 1);
 
   static OverlayEntry? _activeEntry;
   static Timer? _activeTimer;
+  static Timer? _pendingShowTimer;
 
   static void show(
     BuildContext context,
@@ -47,8 +49,9 @@ abstract final class AppSnackBar {
     final media = MediaQuery.maybeOf(overlay.context);
     final viewInsetsBottom = media?.viewInsets.bottom ?? 0;
     final safeBottom = media?.padding.bottom ?? 0;
-    final bottomOffset =
-        (viewInsetsBottom > 0 ? viewInsetsBottom : safeBottom) + 16;
+    final bottomOffset = viewInsetsBottom > 0
+        ? viewInsetsBottom + 12
+        : safeBottom + 60;
     final style = _resolveStyle(
       variant,
       icon: icon,
@@ -58,23 +61,41 @@ abstract final class AppSnackBar {
     dismissCurrent();
 
     late final OverlayEntry entry;
-    void dismiss() {
+    final entranceKey = GlobalKey<_ToastEntranceState>();
+    var isDismissing = false;
+
+    void removeEntry() {
       _activeTimer?.cancel();
       _activeTimer = null;
       if (_activeEntry == entry) {
         _activeEntry = null;
       }
-      entry.remove();
+      if (entry.mounted) {
+        entry.remove();
+      }
+    }
+
+    Future<void> dismiss() async {
+      if (isDismissing) return;
+      isDismissing = true;
+      _activeTimer?.cancel();
+      _activeTimer = null;
+      final state = entranceKey.currentState;
+      if (state != null) {
+        await state.reverse();
+      }
+      removeEntry();
     }
 
     entry = OverlayEntry(
       builder: (_) => Positioned(
         bottom: bottomOffset,
-        left: 16,
-        right: 16,
+        left: 20,
+        right: 20,
         child: Material(
           color: Colors.transparent,
           child: _ToastEntrance(
+            key: entranceKey,
             child: _ToastBanner(
               message: message,
               backgroundColor: style.backgroundColor,
@@ -93,12 +114,18 @@ abstract final class AppSnackBar {
       ),
     );
 
-    overlay.insert(entry);
-    _activeEntry = entry;
-    _activeTimer = Timer(duration, dismiss);
+    _pendingShowTimer = Timer(_defaultDelay, () {
+      _pendingShowTimer = null;
+      if (!overlay.mounted) return;
+      overlay.insert(entry);
+      _activeEntry = entry;
+      _activeTimer = Timer(duration, dismiss);
+    });
   }
 
   static void dismissCurrent() {
+    _pendingShowTimer?.cancel();
+    _pendingShowTimer = null;
     _activeTimer?.cancel();
     _activeTimer = null;
     _activeEntry?.remove();
@@ -184,7 +211,7 @@ class _ToastStyle {
 }
 
 class _ToastEntrance extends StatefulWidget {
-  const _ToastEntrance({required this.child});
+  const _ToastEntrance({super.key, required this.child});
 
   final Widget child;
 
@@ -196,23 +223,35 @@ class _ToastEntranceState extends State<_ToastEntrance>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 240),
+    duration: const Duration(milliseconds: 260),
+    reverseDuration: const Duration(milliseconds: 220),
   );
 
   late final Animation<double> _opacity = CurvedAnimation(
     parent: _controller,
     curve: Curves.easeOutCubic,
+    reverseCurve: Curves.easeInCubic,
   );
 
-  late final Animation<Offset> _offset = Tween<Offset>(
-    begin: const Offset(0, 0.28),
-    end: Offset.zero,
-  ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
+  // Enters right -> left (1.0 -> 0.0); reverses left -> right (0.0 -> 1.0).
+  late final Animation<Offset> _offset =
+      Tween<Offset>(begin: const Offset(1.0, 0), end: Offset.zero).animate(
+        CurvedAnimation(
+          parent: _controller,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        ),
+      );
 
   @override
   void initState() {
     super.initState();
     _controller.forward();
+  }
+
+  Future<void> reverse() async {
+    if (!mounted) return;
+    await _controller.reverse();
   }
 
   @override
@@ -253,24 +292,24 @@ class _ToastBanner extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
-          width: 34,
-          height: 34,
+          width: 26,
+          height: 26,
           decoration: const BoxDecoration(
             color: Colors.white,
             shape: BoxShape.circle,
           ),
           alignment: Alignment.center,
-          child: Icon(icon, color: accentColor, size: 20),
+          child: Icon(icon, color: accentColor, size: 15),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 10),
         Expanded(
           child: Text(
             message,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              height: 1.24,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              height: 1.2,
             ),
           ),
         ),
@@ -280,17 +319,17 @@ class _ToastBanner extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: backgroundColor,
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(20),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x33000000),
-            blurRadius: 20,
-            offset: Offset(0, 8),
+            color: Color(0x2E000000),
+            blurRadius: 16,
+            offset: Offset(0, 6),
           ),
         ],
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+        padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -303,13 +342,13 @@ class _ToastBanner extends StatelessWidget {
                       child: body,
                     ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             InkWell(
               onTap: onDismiss,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               child: const Padding(
-                padding: EdgeInsets.all(4),
-                child: Icon(Icons.close_rounded, color: Colors.white, size: 18),
+                padding: EdgeInsets.all(3),
+                child: Icon(Icons.close_rounded, color: Colors.white, size: 16),
               ),
             ),
           ],

@@ -19,16 +19,12 @@ class LocalStorageService implements KeyValueStore {
   @override
   Future<void> write(String key, String? value) async {
     final prefs = await _instance;
-    if (value == null) {
-      await prefs.remove(key);
-    } else {
-      await prefs.setString(key, value);
-    }
+    final saved = value == null
+        ? await prefs.remove(key)
+        : await prefs.setString(key, value);
+    if (!saved) throw StateError('Could not save local settings.');
   }
 
   @override
-  Future<void> delete(String key) async {
-    final prefs = await _instance;
-    await prefs.remove(key);
-  }
+  Future<void> delete(String key) => write(key, null);
 }

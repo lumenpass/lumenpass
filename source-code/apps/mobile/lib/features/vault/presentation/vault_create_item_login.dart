@@ -8,6 +8,7 @@ import 'package:lumenpass_core/lumenpass_core.dart';
 import '../application/vault_entries_providers.dart';
 import '../application/vault_items_list_providers.dart';
 import '../../../core/repository/providers.dart';
+import '../../../core/ui/app_svg_icons.dart';
 import 'vault_create_item_models.dart';
 import 'vault_create_item_shared.dart';
 import 'vault_totp_capture_overlay.dart';
@@ -547,19 +548,10 @@ class _AddLoginItemModalState extends ConsumerState<AddLoginItemModal> {
               onTap: _pickItemIcon,
               iconTile: VaultSelectedItemIconTile(
                 presetId: _selectedItemIconPresetId,
-                fallback: Container(
+                fallback: const SizedBox(
                   width: 50,
                   height: 50,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF9DE3E8),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(
-                    TablerIcons.key,
-                    size: 22,
-                    color: Color(0xFF1B5D66),
-                  ),
+                  child: Center(child: LoginItemTypeSvgIcon(size: 44)),
                 ),
               ),
             ),

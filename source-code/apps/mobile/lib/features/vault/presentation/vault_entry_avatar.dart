@@ -7,6 +7,7 @@ import 'package:lumenpass_core/lumenpass_core.dart';
 
 import '../../../core/services/favicon_persistence_service.dart';
 import '../../../core/services/vault_preferences.dart';
+import '../../../core/ui/app_svg_icons.dart';
 import 'vault_create_item_shared.dart';
 
 /// List avatar aligned with desktop `_FaviconTile` (favicon, card brand, type badges).
@@ -156,11 +157,10 @@ class _VaultEntryAvatarState extends ConsumerState<VaultEntryAvatar> {
       if (brand != null) {
         return _CardBrandBadge(brand: brand, size: widget.size);
       }
-      return _InitialsTile(
-        size: widget.size,
-        background: bg,
-        foreground: fg,
-        initials: vaultEntryListInitials(widget.entry),
+      return SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: Center(child: CreditCardItemTypeSvgIcon(size: widget.size)),
       );
     }
 
@@ -261,47 +261,62 @@ class _VaultEntryAvatarState extends ConsumerState<VaultEntryAvatar> {
     }
 
     if (itemType == VaultItemType.sshKey) {
-      return _TypeBadge(
+      return _ItemTypeImageAvatar(
+        assetPath: 'assets/images/item_type_ssh.png',
         size: widget.size,
-        background: const Color(0xFF1D6570).withValues(alpha: 0.18),
-        icon: Icons.terminal_rounded,
-        iconColor: const Color(0xFF5D6F88),
+        fallback: _TypeBadge(
+          size: widget.size,
+          background: const Color(0xFF1D6570).withValues(alpha: 0.18),
+          icon: Icons.terminal_rounded,
+          iconColor: const Color(0xFF5D6F88),
+        ),
       );
     }
 
     if (itemType == VaultItemType.bankAccount) {
-      return _TypeBadge(
+      return _ItemTypeImageAvatar(
+        assetPath: 'assets/images/item_type_bank.png',
         size: widget.size,
-        background: const Color(0xFF1F9A76).withValues(alpha: 0.18),
-        icon: Icons.account_balance_rounded,
-        iconColor: const Color(0xFF1F9A76),
+        fallback: _TypeBadge(
+          size: widget.size,
+          background: const Color(0xFF1F9A76).withValues(alpha: 0.18),
+          icon: Icons.account_balance_rounded,
+          iconColor: const Color(0xFF1F9A76),
+        ),
       );
     }
 
     if (itemType == VaultItemType.identity) {
-      return _TypeBadge(
+      return _ItemTypeImageAvatar(
+        assetPath: 'assets/images/item_type_identity.png',
         size: widget.size,
-        background: const Color(0xFF56B676).withValues(alpha: 0.18),
-        icon: Icons.badge_outlined,
-        iconColor: const Color(0xFF56B676),
+        fallback: _TypeBadge(
+          size: widget.size,
+          background: const Color(0xFF56B676).withValues(alpha: 0.18),
+          icon: Icons.badge_outlined,
+          iconColor: const Color(0xFF56B676),
+        ),
       );
     }
 
     if (itemType == VaultItemType.secureNote) {
-      return _TypeBadge(
+      return _ItemTypeImageAvatar(
+        assetPath: 'assets/images/item_type_note.png',
         size: widget.size,
-        background: const Color(0xFFE0A433).withValues(alpha: 0.18),
-        icon: Icons.sticky_note_2_outlined,
-        iconColor: const Color(0xFFB45309),
+        fallback: _TypeBadge(
+          size: widget.size,
+          background: const Color(0xFFE0A433).withValues(alpha: 0.18),
+          icon: Icons.sticky_note_2_outlined,
+          iconColor: const Color(0xFFB45309),
+        ),
       );
     }
 
     if (itemType == VaultItemType.apiCredential) {
-      return _TypeBadge(
-        size: widget.size,
-        background: const Color(0xFF8C57D9).withValues(alpha: 0.18),
-        icon: Icons.vpn_key_rounded,
-        iconColor: const Color(0xFF8C57D9),
+      return SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: Center(child: LoginItemTypeSvgIcon(size: widget.size)),
       );
     }
 
@@ -344,6 +359,32 @@ class _InitialsTile extends StatelessWidget {
           fontWeight: FontWeight.w600,
           color: foreground,
         ),
+      ),
+    );
+  }
+}
+
+class _ItemTypeImageAvatar extends StatelessWidget {
+  const _ItemTypeImageAvatar({
+    required this.assetPath,
+    required this.size,
+    required this.fallback,
+  });
+
+  final String assetPath;
+  final double size;
+  final Widget fallback;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: Image.asset(
+        assetPath,
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        errorBuilder: (_, _, _) => fallback,
       ),
     );
   }

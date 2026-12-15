@@ -71,13 +71,29 @@ class DatabaseRegistryNotifier extends StateNotifier<List<DatabaseRecord>> {
     await _persist();
   }
 
+  DatabaseRecord? findDatabase(String id) {
+    for (final record in state) {
+      if (record.id == id) return record;
+    }
+    return null;
+  }
+
+  /// Reports a storage failure instead of silently dropping a deleted vault
+  /// from the in-memory list while leaving its registry entry on disk.
+  Future<void> unregisterDeletedDatabase(String id) async {
+    final next = _normalizeDefault(state.where((r) => r.id != id).toList());
+    await _ref
+        .read(localStorageProvider)
+        .write(_kStorageKey, DatabaseRecord.listToJson(next));
+    state = next;
+  }
+
   /// Removes every vault registered under [storageType] (used when a cloud
   /// provider is disconnected). Returns the removed records so callers can
   /// reconcile any local selection state. Only local references are dropped —
   /// the underlying cloud files are never touched.
   Future<List<DatabaseRecord>> removeByStorageType(String storageType) async {
-    final removed =
-        state.where((r) => r.storageType == storageType).toList();
+    final removed = state.where((r) => r.storageType == storageType).toList();
     if (removed.isEmpty) return const [];
     state = _normalizeDefault(
       state.where((r) => r.storageType != storageType).toList(),
@@ -114,10 +130,7 @@ class DatabaseRegistryNotifier extends StateNotifier<List<DatabaseRecord>> {
   Future<void> setLastOpenedAt(String id) async {
     state = [
       for (final r in state)
-        if (r.id == id)
-          r.copyWith(lastOpenedAt: DateTime.now())
-        else
-          r,
+        if (r.id == id) r.copyWith(lastOpenedAt: DateTime.now()) else r,
     ];
     await _persist();
   }
@@ -184,8 +197,9 @@ class DatabaseRegistryNotifier extends StateNotifier<List<DatabaseRecord>> {
     String nickname,
     List<DatabaseRecord> existingRecords,
   ) {
-    final existingNames =
-        existingRecords.map((record) => record.nickname).toSet();
+    final existingNames = existingRecords
+        .map((record) => record.nickname)
+        .toSet();
     var candidate = '$nickname Copy';
     var index = 2;
     while (existingNames.contains(candidate)) {

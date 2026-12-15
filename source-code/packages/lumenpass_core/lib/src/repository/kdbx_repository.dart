@@ -102,6 +102,13 @@ abstract class KdbxRepository {
 
   Future<String?> getTOTP(String entryUuid);
 
+  /// Adds or replaces an entry's authenticator secret without rewriting its
+  /// other fields or attachments.
+  Future<void> setEntryTotp({
+    required String entryUuid,
+    required String otpAuthUrl,
+  });
+
   Future<List<EntryBinaryAttachment>> getEntryAttachments(String entryUuid);
 }
 
@@ -515,6 +522,20 @@ class KdbxRepositoryImpl implements KdbxRepository {
     final otpUri = entry.getString(native.KdbxKeyCommon.OTP)?.getText() ??
         entry.getString(native.KdbxKey('otp'))?.getText();
     return _totpService.generateCode(otpUri);
+  }
+
+  @override
+  Future<void> setEntryTotp({
+    required String entryUuid,
+    required String otpAuthUrl,
+  }) async {
+    final entry = _findEntry(entryUuid);
+    entry.removeString(native.KdbxKey('otp'));
+    entry.setString(
+      native.KdbxKeyCommon.OTP,
+      native.ProtectedValue.fromString(otpAuthUrl),
+    );
+    _invalidateCaches();
   }
 
   @override

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/ui/app_snack_bar.dart';
+import '../../../core/ui/lumenpass_wordmark.dart';
 import '../application/autofill_bridge.dart';
 import '../application/autofill_providers.dart';
 
@@ -45,6 +46,7 @@ Future<void> maybeShowAutoFillReminder(
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     useRootNavigator: true,
     backgroundColor: Colors.transparent,
     barrierColor: const Color(0x99000000),
@@ -123,149 +125,175 @@ class _AutoFillReminderSheetState extends ConsumerState<AutoFillReminderSheet> {
 
     return Padding(
       padding: EdgeInsets.only(bottom: viewInsets),
-      child: Container(
+      child: DecoratedBox(
         decoration: const BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        padding: EdgeInsets.fromLTRB(22, 8, 22, 20 + safeBottom),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Header row: keep the drag handle perfectly centered while the
-            // "Setup Later" button sits in the top-right with iOS-like inset.
-            SizedBox(
-              height: 36,
-              child: Stack(
-                alignment: Alignment.center,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(22, 8, 22, 20 + safeBottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD1D5DB),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 4, right: 2),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: _SetupLaterButton(
+                    onTap: () => Navigator.of(context).pop(),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Center(child: _AutoFillReminderHero()),
+              const SizedBox(height: 18),
+              const Text(
+                'Turn On AutoFill',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: _kText,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text.rich(
+                TextSpan(
+                  children: <InlineSpan>[
+                    const TextSpan(text: 'Let '),
+                    ..._lumenPassSpans(),
+                    const TextSpan(
+                      text:
+                          ' fill your passwords and passkeys in Safari '
+                          'and every other app — fast, secure, and always at your fingertips.',
+                    ),
+                  ],
+                ),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1.45,
+                  color: _kInk.withValues(alpha: 0.68),
+                ),
+              ),
+              const SizedBox(height: 18),
+              _StepsCard(),
+              const SizedBox(height: 16),
+              const Divider(
+                height: 1,
+                thickness: 1,
+                color: Color(0xFFE3EAF0),
+              ),
+              const SizedBox(height: 16),
+              Row(
                 children: [
-                  Align(
-                    alignment: Alignment.topCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: Container(
-                        width: 40,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFD1D5DB),
-                          borderRadius: BorderRadius.circular(3),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _isOpening ? null : _openSettings,
+                      icon: _isOpening
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(Icons.arrow_outward_rounded, size: 17),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _isOpening ? 'Opening…' : 'AutoFill Settings',
+                          maxLines: 1,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.1,
+                          ),
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _kInk,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size(0, 48),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
                         ),
                       ),
                     ),
                   ),
-                  Positioned(
-                    top: 8,
-                    right: 2,
-                    child: _SetupLaterButton(
-                      onTap: () => Navigator.of(context).pop(),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextButton(
+                      onPressed: _isOptingOut ? null : _dontUse,
+                      style: TextButton.styleFrom(
+                        foregroundColor: _kDanger,
+                        backgroundColor: _kDangerSoft,
+                        minimumSize: const Size(0, 48),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: _isOptingOut
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: _kDanger,
+                              ),
+                            )
+                          : const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                "Don't Use AutoFill",
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.1,
+                                ),
+                              ),
+                            ),
                     ),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 18),
-            const Center(child: _AutoFillReminderHero()),
-            const SizedBox(height: 18),
-            const Text(
-              'Turn On AutoFill',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: _kText,
-                letterSpacing: -0.3,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              "Let LumenPass fill your passwords and passkeys in Safari "
-              'and every other app — fast, secure, and always at your fingertips.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                height: 1.45,
-                color: _kInk.withValues(alpha: 0.68),
-              ),
-            ),
-            const SizedBox(height: 18),
-            _StepsCard(),
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: _isOpening ? null : _openSettings,
-                icon: _isOpening
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.arrow_outward_rounded, size: 18),
-                label: Text(
-                  _isOpening ? 'Opening…' : 'AutoFill Settings',
-                  style: const TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.1,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _kInk,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
+              const SizedBox(height: 6),
+              const Text(
+                '*Not recommended — you will have to type passwords manually.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: _kMuted,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  height: 1.35,
                 ),
               ),
-            ),
-            const SizedBox(height: 10),
-            TextButton(
-              onPressed: _isOptingOut ? null : _dontUse,
-              style: TextButton.styleFrom(
-                foregroundColor: _kDanger,
-                backgroundColor: _kDangerSoft,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              child: _isOptingOut
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: _kDanger,
-                      ),
-                    )
-                  : const Text(
-                      "Don't Use AutoFill",
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.1,
-                      ),
-                    ),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              '*Not recommended — you will have to type passwords manually.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: _kMuted,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
-                height: 1.35,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -285,8 +313,8 @@ class _SetupLaterButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
         child: Container(
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          constraints: const BoxConstraints(minHeight: 32),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(999),
@@ -299,14 +327,17 @@ class _SetupLaterButton extends StatelessWidget {
               ),
             ],
           ),
-          alignment: Alignment.center,
-          child: const Text(
-            'Setup Later',
-            style: TextStyle(
-              color: Color(0xFF4A5A63),
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.1,
+          child: const Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(
+              'Setup Later',
+              style: TextStyle(
+                color: Color(0xFF4A5A63),
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.1,
+              ),
             ),
           ),
         ),
@@ -320,16 +351,23 @@ class _StepsCard extends StatelessWidget {
 
   static const _kInk = Color(0xFF0A3B48);
   static const _kText = Color(0xFF163640);
-  static const _kMuted = Color(0xFF6B858D);
   static const _kBorder = Color(0xFFE3EAF0);
   static const _kSoft = Color(0xFFF4F9FA);
+  static const _kWarningBg = Color(0xFFFFF4E5);
+  static const _kWarningBorder = Color(0xFFFAD49B);
+  static const _kWarningIcon = Color(0xFFD97706);
+  static const _kWarningText = Color(0xFFB45309);
 
   @override
   Widget build(BuildContext context) {
-    const steps = <String>[
-      'Tap "AutoFill Settings" below.',
-      'Toggle AutoFill on.',
-      'Choose LumenPass as the provider.',
+    final steps = <List<InlineSpan>>[
+      const <InlineSpan>[TextSpan(text: 'Tap "AutoFill Settings" below.')],
+      const <InlineSpan>[TextSpan(text: 'Toggle AutoFill on.')],
+      <InlineSpan>[
+        const TextSpan(text: 'Choose '),
+        ..._lumenPassSpans(),
+        const TextSpan(text: ' as the provider.'),
+      ],
     ];
 
     return Container(
@@ -383,8 +421,8 @@ class _StepsCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    steps[i],
+                  child: Text.rich(
+                    TextSpan(children: steps[i]),
                     style: const TextStyle(
                       color: _kText,
                       fontSize: 13.5,
@@ -401,21 +439,21 @@ class _StepsCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: _kWarningBg,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: _kBorder),
+              border: Border.all(color: _kWarningBorder),
             ),
-            child: Row(
-              children: const [
-                Icon(Icons.info_outline_rounded, size: 14, color: _kMuted),
+            child: const Row(
+              children: [
+                Icon(Icons.info_outline_rounded, size: 14, color: _kWarningIcon),
                 SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     "These instructions stay here until you're done.",
                     style: TextStyle(
-                      color: _kMuted,
+                      color: _kWarningText,
                       fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -427,6 +465,17 @@ class _StepsCard extends StatelessWidget {
     );
   }
 }
+
+List<InlineSpan> _lumenPassSpans() => const <InlineSpan>[
+  TextSpan(
+    text: 'Lumen',
+    style: TextStyle(color: lumenPassInk, fontWeight: FontWeight.w700),
+  ),
+  TextSpan(
+    text: 'Pass',
+    style: TextStyle(color: lumenPassBlue, fontWeight: FontWeight.w700),
+  ),
+];
 
 class _AutoFillReminderHero extends StatelessWidget {
   const _AutoFillReminderHero();

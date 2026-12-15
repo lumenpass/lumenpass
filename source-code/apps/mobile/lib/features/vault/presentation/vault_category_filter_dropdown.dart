@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
 
 import '../../../core/repository/providers.dart';
 import '../../../core/ui/app_snack_bar.dart';
+import '../../../core/ui/app_svg_icons.dart';
 import '../application/vault_entries_providers.dart';
 import '../application/vault_items_list_providers.dart';
 import 'vault_create_item_models.dart';
@@ -40,7 +42,9 @@ Future<void> showCategoryActionSheet(
   final action = await showModalBottomSheet<_CategoryAction>(
     context: context,
     useSafeArea: true,
+    useRootNavigator: true,
     backgroundColor: Colors.transparent,
+    barrierColor: const Color(0x88000000),
     builder: (_) => _CategoryActionSheet(category: category),
   );
   if (action == null || !context.mounted) return;
@@ -89,12 +93,11 @@ Future<_CategoryEditorResult?> _showCategoryEditorSheet(
   BuildContext context, {
   ({String uuid, String name, String notes, int count})? existing,
 }) {
-  return showModalBottomSheet<_CategoryEditorResult>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
-    builder: (_) => _CategoryEditorDialog(existing: existing),
+  return Navigator.of(context).push<_CategoryEditorResult>(
+    MaterialPageRoute<_CategoryEditorResult>(
+      fullscreenDialog: true,
+      builder: (_) => _CategoryEditorDialog(existing: existing),
+    ),
   );
 }
 
@@ -696,75 +699,110 @@ class _CategoryActionSheet extends StatelessWidget {
 
   final ({String uuid, String name, String notes, int count}) category;
 
+  static const _primary = Color(0xFF0A3B48);
+  static const _border = Color(0xFFE3EAF0);
+
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        child: Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
-                child: Row(
-                  children: [
-                    _CategoryLeadingVisual(
-                      categoryId: category.uuid,
-                      notes: category.notes,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            category.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xFF243047),
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${category.count} item${category.count == 1 ? '' : 's'}',
-                            style: const TextStyle(
-                              color: Color(0xFF6E8A93),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
+
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            decoration: const BoxDecoration(
+              color: _primary,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            ),
+            padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+            child: Row(
+              children: [
+                _CategoryLeadingVisual(
+                  categoryId: category.uuid,
+                  notes: category.notes,
+                  compact: true,
                 ),
-              ),
-              const Divider(height: 1, color: Color(0xFFE9EEF3)),
-              _CategoryActionTile(
-                icon: Icons.edit_outlined,
-                label: 'Edit Category',
-                iconColor: const Color(0xFF2563EB),
-                onTap: () => Navigator.of(context).pop(_CategoryAction.edit),
-              ),
-              _CategoryActionTile(
-                icon: Icons.delete_outline_rounded,
-                label: 'Delete Category',
-                iconColor: const Color(0xFFDC2626),
-                destructive: true,
-                onTap: () => Navigator.of(context).pop(_CategoryAction.delete),
-              ),
-              const SizedBox(height: 8),
-            ],
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        category.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          height: 1.15,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        '${category.count} item${category.count == 1 ? '' : 's'}',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.75),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          height: 1.15,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: Colors.white,
+                  ),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.white.withValues(alpha: 0.14),
+                    minimumSize: const Size(30, 30),
+                    fixedSize: const Size(30, 30),
+                    padding: EdgeInsets.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
+          Padding(
+            padding: EdgeInsets.only(top: 4, bottom: 8 + safeBottom),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _CategoryActionTile(
+                  icon: const ItemEditSvgIcon(size: 20),
+                  label: 'Edit Category',
+                  onTap: () => Navigator.of(context).pop(_CategoryAction.edit),
+                ),
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  indent: 48,
+                  endIndent: 16,
+                  color: _border,
+                ),
+                _CategoryActionTile(
+                  icon: const VaultMenuDeleteSvgIcon(size: 20),
+                  label: 'Delete Category',
+                  destructive: true,
+                  onTap: () =>
+                      Navigator.of(context).pop(_CategoryAction.delete),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -774,14 +812,12 @@ class _CategoryActionTile extends StatelessWidget {
   const _CategoryActionTile({
     required this.icon,
     required this.label,
-    required this.iconColor,
     required this.onTap,
     this.destructive = false,
   });
 
-  final IconData icon;
+  final Widget icon;
   final String label;
-  final Color iconColor;
   final VoidCallback onTap;
   final bool destructive;
 
@@ -792,22 +828,29 @@ class _CategoryActionTile extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
-              Icon(icon, size: 20, color: iconColor),
+              icon,
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   label,
                   style: TextStyle(
                     color: destructive
-                        ? const Color(0xFFB91C1C)
-                        : const Color(0xFF243047),
+                        ? const Color(0xFFDC2626)
+                        : const Color(0xFF0A3B48),
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: destructive
+                    ? const Color(0xFFFCA5A5)
+                    : const Color(0xFFB5C4CB),
               ),
             ],
           ),
@@ -1308,9 +1351,10 @@ class _CategoryEditorDialog extends ConsumerStatefulWidget {
 
 class _CategoryEditorDialogState extends ConsumerState<_CategoryEditorDialog> {
   static const _ink = Color(0xFF0A3B48);
-  static const _sheet = Colors.white;
-  static const _text = Color(0xFF163640);
-  static const _muted = Color(0xFF6B858D);
+  static const _background = Color(0xFFF2F4F6);
+  static const _card = Colors.white;
+  static const _text = Color(0xFF0A3B48);
+  static const _muted = Color(0xFF6B7A83);
   static const _border = Color(0xFFE3EAF0);
 
   late final TextEditingController _nameCtrl;
@@ -1349,348 +1393,285 @@ class _CategoryEditorDialogState extends ConsumerState<_CategoryEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final bottom = MediaQuery.paddingOf(context).bottom;
-    final insets = MediaQuery.viewInsetsOf(context).bottom;
     final imageId = _presetId.startsWith('img:') ? _presetId.substring(4) : '';
     final imagePath = imageId.isEmpty
         ? null
         : 'assets/images/categories/$imageId.png';
     final canSubmit = !_saving && _nameCtrl.text.trim().isNotEmpty;
 
-    return AnimatedPadding(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOut,
-      padding: EdgeInsets.only(bottom: insets),
-      child: Container(
-        decoration: const BoxDecoration(
-          color: _sheet,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-          boxShadow: [
-            BoxShadow(
-              color: Color(0x290A2F3D),
-              blurRadius: 24,
-              offset: Offset(0, -4),
-            ),
-          ],
+    return Scaffold(
+      backgroundColor: _background,
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        centerTitle: true,
+        backgroundColor: _ink,
+        foregroundColor: Colors.white,
+        systemOverlayStyle: SystemUiOverlayStyle.light,
+        title: Text(
+          _editing ? 'Edit category' : 'Create category',
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
         ),
+        actions: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: CloseButton(
+              onPressed: _saving ? null : () => Navigator.of(context).pop(),
+            ),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
         child: Stack(
           children: [
             AbsorbPointer(
               absorbing: _saving,
               child: Column(
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(16),
-                      ),
-                      border: Border(
-                        bottom: BorderSide(color: Color(0xFFE1EAF0)),
-                      ),
-                    ),
-                    child: Stack(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Center(
-                                child: Container(
-                                  width: 36,
-                                  height: 4,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFDCE6EC),
-                                    borderRadius: BorderRadius.circular(999),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+                            child: Text(
+                              'CATEGORY NAME',
+                              style: TextStyle(
+                                color: _muted,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                          ),
+                          _editorCard(
+                            borderColor: _error == null
+                                ? null
+                                : const Color(0xFFDC2626),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFE8EEF9),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: _border),
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: imagePath == null
+                                        ? const Icon(
+                                            Icons.folder_outlined,
+                                            size: 20,
+                                            color: Color(0xFF5A78C5),
+                                          )
+                                        : Image.asset(
+                                            imagePath,
+                                            fit: BoxFit.cover,
+                                            errorBuilder:
+                                                (
+                                                  context,
+                                                  error,
+                                                  stackTrace,
+                                                ) => const Icon(
+                                                  Icons.folder_outlined,
+                                                  size: 20,
+                                                  color: Color(0xFF5A78C5),
+                                                ),
+                                          ),
                                   ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _nameCtrl,
+                                      enabled: !_saving,
+                                      autofocus: true,
+                                      style: const TextStyle(
+                                        color: _text,
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                      decoration: const InputDecoration(
+                                        border: InputBorder.none,
+                                        isDense: true,
+                                        contentPadding: EdgeInsets.symmetric(
+                                          vertical: 10,
+                                        ),
+                                        hintText: 'Enter a category name',
+                                        hintStyle: TextStyle(
+                                          color: _muted,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (_error != null) ...[
+                            const SizedBox(height: 8),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              child: Text(
+                                _error!,
+                                style: const TextStyle(
+                                  color: Color(0xFFDC2626),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              const SizedBox(height: 16),
-                              Padding(
-                                padding: const EdgeInsets.only(right: 54),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 40,
-                                      height: 40,
+                            ),
+                          ],
+                          const SizedBox(height: 18),
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+                            child: Text(
+                              'CHOOSE ICON',
+                              style: TextStyle(
+                                color: _muted,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: _editorCard(
+                              child: GridView.builder(
+                                padding: const EdgeInsets.all(12),
+                                keyboardDismissBehavior:
+                                    ScrollViewKeyboardDismissBehavior.onDrag,
+                                gridDelegate:
+                                    const SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount: 7,
+                                      crossAxisSpacing: 8,
+                                      mainAxisSpacing: 8,
+                                    ),
+                                itemCount: _kTotalCategoryImages,
+                                itemBuilder: (context, index) {
+                                  final n = index + 1;
+                                  final presetId = 'img:$n';
+                                  final selected = presetId == _presetId;
+                                  return InkWell(
+                                    borderRadius: BorderRadius.circular(10),
+                                    onTap: _saving
+                                        ? null
+                                        : () => setState(
+                                            () => _presetId = presetId,
+                                          ),
+                                    child: Container(
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFE5EFF3),
-                                        borderRadius: BorderRadius.circular(14),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: selected
+                                              ? const Color(0xFF3882C2)
+                                              : Colors.transparent,
+                                          width: 2,
+                                        ),
                                       ),
                                       clipBehavior: Clip.antiAlias,
-                                      child: imagePath == null
-                                          ? const Icon(
-                                              Icons.folder_outlined,
-                                              color: _ink,
-                                              size: 22,
-                                            )
-                                          : Image.asset(
-                                              imagePath,
-                                              fit: BoxFit.cover,
-                                              errorBuilder:
-                                                  (
-                                                    context,
-                                                    error,
-                                                    stackTrace,
-                                                  ) => const Icon(
-                                                    Icons.folder_outlined,
-                                                    color: _ink,
-                                                    size: 22,
-                                                  ),
-                                            ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        _editing
-                                            ? 'Edit category'
-                                            : 'Create category',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium
-                                            ?.copyWith(
-                                              color: _text,
-                                              fontWeight: FontWeight.w700,
-                                            ),
+                                      child: Image.asset(
+                                        'assets/images/categories/$n.png',
+                                        fit: BoxFit.cover,
                                       ),
                                     ),
-                                  ],
-                                ),
+                                  );
+                                },
                               ),
-                            ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                    decoration: const BoxDecoration(
+                      color: _card,
+                      border: Border(top: BorderSide(color: _border)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: _saving
+                                ? null
+                                : () => Navigator.of(context).pop(),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: _text,
+                              side: const BorderSide(color: _border),
+                              minimumSize: const Size.fromHeight(40),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            child: const Text(
+                              'Cancel',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ),
-                        Positioned(
-                          top: 12,
-                          right: 16,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x180F172A),
-                                  blurRadius: 12,
-                                  offset: Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: Material(
-                              color: Colors.white,
-                              shape: const CircleBorder(
-                                side: BorderSide(color: Color(0xFFD7E2E8)),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: canSubmit ? _save : null,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _ink,
+                              minimumSize: const Size.fromHeight(40),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
                               ),
-                              clipBehavior: Clip.antiAlias,
-                              child: InkWell(
-                                onTap: _saving
-                                    ? null
-                                    : () => Navigator.of(context).pop(),
-                                customBorder: const CircleBorder(),
-                                child: const SizedBox(
-                                  width: 38,
-                                  height: 38,
-                                  child: Icon(
-                                    Icons.close_rounded,
-                                    color: Color(0xFF5E7180),
-                                    size: 22,
-                                  ),
-                                ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              textStyle: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
                               ),
                             ),
+                            child: _saving
+                                ? Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        _editing ? 'Saving...' : 'Creating...',
+                                      ),
+                                    ],
+                                  )
+                                : Text(_editing ? 'Save' : 'Create'),
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                  Flexible(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(20, 12, 20, 16 + bottom),
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Center(
-                              child: GestureDetector(
-                                onTap: _saving ? null : _pickCategoryImage,
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(999),
-                                  child: SizedBox(
-                                    width: 94,
-                                    height: 94,
-                                    child: ColoredBox(
-                                      color: const Color(0xFFE8EEF9),
-                                      child: imagePath == null
-                                          ? const Icon(
-                                              Icons.folder_outlined,
-                                              size: 38,
-                                              color: Color(0xFF5A78C5),
-                                            )
-                                          : Image.asset(
-                                              imagePath,
-                                              fit: BoxFit.cover,
-                                              errorBuilder:
-                                                  (
-                                                    context,
-                                                    error,
-                                                    stackTrace,
-                                                  ) => const Icon(
-                                                    Icons.folder_outlined,
-                                                    size: 38,
-                                                    color: Color(0xFF5A78C5),
-                                                  ),
-                                            ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            OutlinedButton.icon(
-                              onPressed: _saving ? null : _pickCategoryImage,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: _ink,
-                                side: const BorderSide(color: _border),
-                                minimumSize: const Size(0, 42),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              icon: const Icon(Icons.image_outlined, size: 18),
-                              label: const Text(
-                                'Choose icon',
-                                style: TextStyle(fontWeight: FontWeight.w700),
-                              ),
-                            ),
-                            const SizedBox(height: 20),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                'Category name',
-                                style: TextStyle(
-                                  color: _text.withValues(alpha: 0.88),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Container(
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: _error == null
-                                      ? _border
-                                      : const Color(0xFFDC2626),
-                                ),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                              ),
-                              child: TextField(
-                                controller: _nameCtrl,
-                                enabled: !_saving,
-                                autofocus: true,
-                                style: const TextStyle(
-                                  color: _text,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                decoration: const InputDecoration(
-                                  border: InputBorder.none,
-                                  hintText: 'Enter a category name',
-                                  hintStyle: TextStyle(
-                                    color: _muted,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (_error != null) ...[
-                              const SizedBox(height: 8),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  _error!,
-                                  style: const TextStyle(
-                                    color: Color(0xFFDC2626),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 14),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: _saving
-                                        ? null
-                                        : () => Navigator.of(context).pop(),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: _text,
-                                      side: const BorderSide(
-                                        color: Color(0xFFD7E0E7),
-                                      ),
-                                      minimumSize: const Size.fromHeight(50),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(16),
-                                      ),
-                                    ),
-                                    child: const Text(
-                                      'Cancel',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: FilledButton(
-                                    onPressed: canSubmit ? _save : null,
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: _ink,
-                                      minimumSize: const Size.fromHeight(50),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(16),
-                                      ),
-                                    ),
-                                    child: _saving
-                                        ? Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              const SizedBox(
-                                                width: 16,
-                                                height: 16,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                      strokeWidth: 2,
-                                                      color: Colors.white,
-                                                    ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                _editing
-                                                    ? 'Saving...'
-                                                    : 'Creating...',
-                                              ),
-                                            ],
-                                          )
-                                        : Text(_editing ? 'Save' : 'Create'),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
                     ),
                   ),
                 ],
@@ -1699,18 +1680,7 @@ class _CategoryEditorDialogState extends ConsumerState<_CategoryEditorDialog> {
             if (_saving)
               Positioned.fill(
                 child: IgnorePointer(
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 120),
-                    opacity: 1,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.55),
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(16),
-                        ),
-                      ),
-                    ),
-                  ),
+                  child: Container(color: Colors.white.withValues(alpha: 0.45)),
                 ),
               ),
           ],
@@ -1719,13 +1689,32 @@ class _CategoryEditorDialogState extends ConsumerState<_CategoryEditorDialog> {
     );
   }
 
-  Future<void> _pickCategoryImage() async {
-    final picked = await showDialog<String>(
-      context: context,
-      builder: (_) => _CategoryImagePickerDialog(selectedPresetId: _presetId),
+  Widget _editorCard({required Widget child, Color? borderColor}) {
+    const radius = BorderRadius.all(Radius.circular(8));
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        border: borderColor == null ? null : Border.all(color: borderColor),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x100A3B48),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+          BoxShadow(
+            color: Color(0x08000000),
+            blurRadius: 4,
+            offset: Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Material(
+        color: _card,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: child,
+      ),
     );
-    if (picked == null || !mounted) return;
-    setState(() => _presetId = picked);
   }
 
   Future<void> _save() async {
@@ -1796,84 +1785,6 @@ class _CategoryEditorDialogState extends ConsumerState<_CategoryEditorDialog> {
   }
 }
 
-class _CategoryImagePickerDialog extends StatelessWidget {
-  const _CategoryImagePickerDialog({required this.selectedPresetId});
-
-  final String selectedPresetId;
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 500, maxHeight: 560),
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 10, 10),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Choose icon',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFF213247),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: GridView.builder(
-                padding: const EdgeInsets.all(12),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 7,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                ),
-                itemCount: _kTotalCategoryImages,
-                itemBuilder: (context, index) {
-                  final n = index + 1;
-                  final presetId = 'img:$n';
-                  final selected = presetId == selectedPresetId;
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () => Navigator.of(context).pop(presetId),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: selected
-                              ? const Color(0xFF2B7FFF)
-                              : Colors.transparent,
-                          width: 2,
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: Image.asset(
-                        'assets/images/categories/$n.png',
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _ItemTypeOption {
   const _ItemTypeOption({
     required this.id,
@@ -1901,6 +1812,12 @@ class _ItemTypeLeadingVisual extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = compact ? 18.0 : 22.0;
+    if (option.id == 'login') {
+      return LoginItemTypeSvgIcon(size: size);
+    }
+    if (option.id == 'credit-card') {
+      return CreditCardItemTypeSvgIcon(size: size);
+    }
     if (option.imagePath != null && option.imagePath!.isNotEmpty) {
       return Image.asset(
         option.imagePath!,
@@ -1931,11 +1848,20 @@ class _CategoryLeadingVisual extends StatelessWidget {
     final size = compact ? 22.0 : 30.0;
 
     if (categoryId == kCategoryFilterAll) {
-      return _RoundedIconBadge(
-        size: size,
-        icon: Icons.grid_view_rounded,
-        iconColor: const Color(0xFF5E6C7E),
-        backgroundColor: const Color(0xFFE8EEF9),
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(compact ? 6 : 8),
+        child: Image.asset(
+          'assets/images/categories/39.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _RoundedIconBadge(
+            size: size,
+            icon: Icons.grid_view_rounded,
+            iconColor: const Color(0xFF5E6C7E),
+            backgroundColor: const Color(0xFFE8EEF9),
+          ),
+        ),
       );
     }
 
@@ -2023,11 +1949,20 @@ class _DefaultCategoryBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _RoundedIconBadge(
-      size: size,
-      icon: Icons.folder_outlined,
-      iconColor: const Color(0xFF5A78C5),
-      backgroundColor: const Color(0xFFE8EEF9),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(compact ? 6 : 8),
+      child: Image.asset(
+        'assets/images/categories/1.png',
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => _RoundedIconBadge(
+          size: size,
+          icon: Icons.folder_outlined,
+          iconColor: const Color(0xFF5A78C5),
+          backgroundColor: const Color(0xFFE8EEF9),
+        ),
+      ),
     );
   }
 }

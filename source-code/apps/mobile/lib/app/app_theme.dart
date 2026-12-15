@@ -12,6 +12,7 @@ class AppTheme {
     );
     return ThemeData(
       useMaterial3: true,
+      fontFamily: 'Ubuntu Sans',
       colorScheme: scheme.copyWith(
         primary: deepTeal,
         surface: mist,

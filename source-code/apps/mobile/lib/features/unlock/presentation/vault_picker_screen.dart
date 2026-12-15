@@ -24,7 +24,9 @@ import '../../onboarding/application/spotlight_walkthrough_provider.dart';
 import '../../onboarding/presentation/spotlight_walkthrough.dart';
 import '../application/database_connection_health.dart';
 import '../application/database_registry.dart';
+import '../application/vault_deletion.dart';
 import 'add_vault_sheet.dart';
+import 'delete_vault_dialog.dart';
 import 'duplicate_database_modal.dart';
 import 'unlock_vault_screen.dart';
 
@@ -39,16 +41,8 @@ const _pickerFloatingHeaderTopInset = 10.0;
 const _pickerCardRadius = 12.0;
 const _pickerCardHeaderBg = _pickerInk;
 const _pickerCardShadows = <BoxShadow>[
-  BoxShadow(
-    color: Color(0x100A3B48),
-    blurRadius: 14,
-    offset: Offset(0, 4),
-  ),
-  BoxShadow(
-    color: Color(0x08000000),
-    blurRadius: 4,
-    offset: Offset(0, 1),
-  ),
+  BoxShadow(color: Color(0x100A3B48), blurRadius: 14, offset: Offset(0, 4)),
+  BoxShadow(color: Color(0x08000000), blurRadius: 4, offset: Offset(0, 1)),
 ];
 const _githubRepoUrl = 'https://github.com/lumenpass/lumenpass';
 
@@ -288,7 +282,8 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
                                 onTap: interactionBlocked
                                     ? null
                                     : () => _openVault(record),
-                                onDelete: () => _deleteVault(record),
+                                onRemove: () => _removeVault(record),
+                                onDelete: () => _permanentlyDeleteVault(record),
                                 onSetDefault: () => ref
                                     .read(databaseRegistryProvider.notifier)
                                     .setDefaultStartup(record.id),
@@ -377,9 +372,7 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
       key: _headerKey,
       decoration: const BoxDecoration(
         color: _pickerBackground,
-        border: Border(
-          bottom: BorderSide(color: _pickerCardBorder, width: 1),
-        ),
+        border: Border(bottom: BorderSide(color: _pickerCardBorder, width: 1)),
       ),
       padding: EdgeInsets.fromLTRB(
         20,
@@ -531,9 +524,7 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
           ),
           const SizedBox(height: 10),
           Text(
-            noVaults
-                ? l.vaultPickerEmptyTitle
-                : l.vaultPickerNoResults(_query),
+            noVaults ? l.vaultPickerEmptyTitle : l.vaultPickerNoResults(_query),
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
               color: _pickerInk,
@@ -618,7 +609,21 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
     );
   }
 
-  void _deleteVault(DatabaseRecord record) async {
+  Future<void> _permanentlyDeleteVault(DatabaseRecord record) async {
+    final deletion = ref.read(createVaultDeletionProvider)(record);
+    final deleted = await showDeleteVaultDialog(
+      context,
+      vaultName: record.nickname,
+      isLocal: record.storageType == 'local',
+      onDelete: deletion.execute,
+      databaseDeletionStarted: () => deletion.databaseDeletionStarted,
+    );
+    if (deleted && mounted) {
+      AppSnackBar.success(context, 'Vault deleted.');
+    }
+  }
+
+  Future<void> _removeVault(DatabaseRecord record) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1109,6 +1114,7 @@ class _VaultTile extends StatelessWidget {
     this.grouped = false,
     this.showDivider = false,
     required this.onTap,
+    required this.onRemove,
     required this.onDelete,
     required this.onSetDefault,
     required this.onDuplicate,
@@ -1123,6 +1129,7 @@ class _VaultTile extends StatelessWidget {
   final bool grouped;
   final bool showDivider;
   final VoidCallback? onTap;
+  final VoidCallback onRemove;
   final VoidCallback onDelete;
   final VoidCallback onSetDefault;
   final VoidCallback onDuplicate;
@@ -1212,7 +1219,8 @@ class _VaultTile extends StatelessWidget {
                 onSetDefault: onSetDefault,
                 onDuplicate: onDuplicate,
                 onSaveAs: onSaveAs,
-                onRemove: onDelete,
+                onRemove: onRemove,
+                onDelete: onDelete,
               ),
             ),
           ],
@@ -1244,7 +1252,7 @@ class _VaultTile extends StatelessWidget {
           ),
         ),
         confirmDismiss: (_) async {
-          onDelete();
+          onRemove();
           return false;
         },
         child: grouped
@@ -1384,6 +1392,7 @@ class _VaultItemMenu extends StatelessWidget {
     required this.onDuplicate,
     required this.onSaveAs,
     required this.onRemove,
+    required this.onDelete,
   });
 
   final bool isDefault;
@@ -1391,6 +1400,7 @@ class _VaultItemMenu extends StatelessWidget {
   final VoidCallback onDuplicate;
   final VoidCallback onSaveAs;
   final VoidCallback onRemove;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -1413,6 +1423,9 @@ class _VaultItemMenu extends StatelessWidget {
             break;
           case 'remove':
             onRemove();
+            break;
+          case 'delete':
+            onDelete();
             break;
         }
       },
@@ -1469,14 +1482,31 @@ class _VaultItemMenu extends StatelessWidget {
             ],
           ),
         ),
-        PopupMenuItem<String>(
+        const PopupMenuItem<String>(
           value: 'remove',
           child: Row(
             children: [
-              const VaultMenuDeleteSvgIcon(size: 20),
-              const SizedBox(width: 10),
+              Icon(Icons.remove_circle_outline, color: _pickerInk, size: 20),
+              SizedBox(width: 10),
               Text(
                 'Remove',
+                style: TextStyle(
+                  color: _pickerInk,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const PopupMenuItem<String>(
+          value: 'delete',
+          child: Row(
+            children: [
+              VaultMenuDeleteSvgIcon(size: 20),
+              SizedBox(width: 10),
+              Text(
+                'Delete this vault',
                 style: TextStyle(
                   color: Color(0xFFEF4444),
                   fontWeight: FontWeight.w600,
@@ -1491,11 +1521,7 @@ class _VaultItemMenu extends StatelessWidget {
         width: 36,
         height: 36,
         child: Center(
-          child: Icon(
-            Icons.more_vert_rounded,
-            size: 20,
-            color: _pickerMuted,
-          ),
+          child: Icon(Icons.more_vert_rounded, size: 20, color: _pickerMuted),
         ),
       ),
     );

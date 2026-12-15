@@ -60,11 +60,11 @@ class WebDavConfig {
   /// Serialises the non-secret fields. The [password] is intentionally
   /// excluded so callers persist it separately in the secret store.
   Map<String, dynamic> toJsonWithoutSecret() => <String, dynamic>{
-        'host': host,
-        'port': port,
-        'username': username,
-        'rootPath': rootPath,
-      };
+    'host': host,
+    'port': port,
+    'username': username,
+    'rootPath': rootPath,
+  };
 
   /// Rebuilds a config from the persisted non-secret JSON plus the secret
   /// [password] loaded from the secure store.
@@ -243,13 +243,17 @@ class WebDavService {
       );
     }
 
-    final normalized = config.copyWith(rootPath: normalizeRootPath(config.rootPath));
+    final normalized = config.copyWith(
+      rootPath: normalizeRootPath(config.rootPath),
+    );
     _config = normalized;
     try {
       await testConnection(normalized);
       // Ensure the storage root exists so subsequent uploads succeed.
       await _ensureCollection(normalized.rootPath, normalized);
-      _log('connected to ${normalized.accountLabel} root=${normalized.rootPath}');
+      _log(
+        'connected to ${normalized.accountLabel} root=${normalized.rootPath}',
+      );
     } catch (e) {
       _config = null;
       rethrow;
@@ -332,16 +336,20 @@ class WebDavService {
     final entries = await _propfindChildren(dir, cfg);
     var files = entries
         .where((e) => !e.isCollection)
-        .map((e) => WebDavFile(
-              id: e.path,
-              name: e.name,
-              path: e.path,
-              size: e.size,
-              lastModified: e.lastModified,
-            ))
+        .map(
+          (e) => WebDavFile(
+            id: e.path,
+            name: e.name,
+            path: e.path,
+            size: e.size,
+            lastModified: e.lastModified,
+          ),
+        )
         .toList();
     if (extension != null) {
-      files = files.where((f) => f.name.toLowerCase().endsWith(extension)).toList();
+      files = files
+          .where((f) => f.name.toLowerCase().endsWith(extension))
+          .toList();
     }
     return files;
   }
@@ -396,6 +404,43 @@ class WebDavService {
     final remotePath = p.url.join(dir, fileName);
     await uploadBytes(bytes, remotePath);
     return remotePath;
+  }
+
+  /// Refuses to delete a collection, even if it has a database extension.
+  Future<void> deleteDatabaseFile(String remotePath) async {
+    final cfg = _requireConfig();
+    final uri = _resolve(remotePath, cfg);
+    final response = await _request(
+      'PROPFIND',
+      uri,
+      cfg,
+      headers: const {'Depth': '0', 'Content-Type': 'application/xml'},
+      body: utf8.encode(
+        '<d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/>'
+        '</d:prop></d:propfind>',
+      ),
+      followRedirects: false,
+    );
+    if (response.statusCode != 207 && response.statusCode != 200) {
+      throw StateError(
+        'Could not verify the WebDAV file (HTTP ${response.statusCode}).',
+      );
+    }
+    final entries = _parseMultiStatus(response.body, _basePathFor(cfg));
+    if (entries.length != 1 ||
+        entries.single.path != _absolute(remotePath, cfg) ||
+        entries.single.isCollection ||
+        !RegExp(
+          r'<(?:\w+:)?resourcetype\b',
+          caseSensitive: false,
+        ).hasMatch(response.body) ||
+        !RegExp(r'HTTP/\d(?:\.\d)? 200\b').hasMatch(response.body)) {
+      throw StateError('The WebDAV item is not a database file.');
+    }
+    final result = await _request('DELETE', uri, cfg, followRedirects: false);
+    if (result.statusCode != 200 && result.statusCode != 204) {
+      throw StateError('WebDAV refused deletion (HTTP ${result.statusCode}).');
+    }
   }
 
   /// Deletes the resource (or collection) at [remotePath].
@@ -628,15 +673,16 @@ class WebDavService {
     WebDavConfig cfg, {
     Map<String, String>? headers,
     List<int>? body,
+    bool followRedirects = true,
   }) async {
-    final request = http.Request(method, uri);
+    final request = http.Request(method, uri)..followRedirects = followRedirects;
     request.headers['Authorization'] = _authHeader(cfg);
     request.headers['Accept'] = '*/*';
     if (headers != null) request.headers.addAll(headers);
     if (body != null) request.bodyBytes = body;
     try {
       final streamed = await _client.send(request).timeout(_timeout);
-      return http.Response.fromStream(streamed);
+      return await http.Response.fromStream(streamed);
     } on TimeoutException {
       throw Exception('The WebDAV server did not respond in time.');
     }
@@ -644,7 +690,10 @@ class WebDavService {
 
   /// Issues `MKCOL` for [collectionPath] and every missing ancestor under the
   /// configured root. Existing collections (405) are treated as success.
-  Future<void> _ensureCollection(String collectionPath, WebDavConfig cfg) async {
+  Future<void> _ensureCollection(
+    String collectionPath,
+    WebDavConfig cfg,
+  ) async {
     final abs = _absolute(collectionPath, cfg);
     final root = normalizeRootPath(cfg.rootPath);
     // Build the list of ancestor paths from root → target.
@@ -699,9 +748,10 @@ class WebDavService {
       throw Exception('Failed to list "$dirPath" (HTTP $status).');
     }
     final self = _absolute(dirPath, cfg);
-    return _parseMultiStatus(response.body, _basePathFor(cfg))
-        .where((e) => e.path != self)
-        .toList();
+    return _parseMultiStatus(
+      response.body,
+      _basePathFor(cfg),
+    ).where((e) => e.path != self).toList();
   }
 
   /// Minimal, dependency-free parser for a WebDAV `multistatus` XML body.
@@ -731,26 +781,32 @@ class WebDavService {
         path = path.substring(basePath.length);
       }
       if (path.isEmpty) path = '/';
-      final isCollection =
-          RegExp(r'<(?:\w+:)?collection\b', caseSensitive: false).hasMatch(block);
+      final isCollection = RegExp(
+        r'<(?:\w+:)?collection\b',
+        caseSensitive: false,
+      ).hasMatch(block);
       if (path.length > 1 && path.endsWith('/')) {
         path = path.substring(0, path.length - 1);
       }
 
       final name = path == '/'
           ? '/'
-          : Uri.decodeComponent(path.split('/').where((s) => s.isNotEmpty).last);
+          : Uri.decodeComponent(
+              path.split('/').where((s) => s.isNotEmpty).last,
+            );
 
       final lengthStr = _firstTag(block, 'getcontentlength');
       final modifiedStr = _firstTag(block, 'getlastmodified');
 
-      entries.add(_WebDavEntry(
-        path: path,
-        name: name,
-        isCollection: isCollection,
-        size: lengthStr != null ? int.tryParse(lengthStr.trim()) : null,
-        lastModified: _parseHttpDate(modifiedStr),
-      ));
+      entries.add(
+        _WebDavEntry(
+          path: path,
+          name: name,
+          isCollection: isCollection,
+          size: lengthStr != null ? int.tryParse(lengthStr.trim()) : null,
+          lastModified: _parseHttpDate(modifiedStr),
+        ),
+      );
     }
     return entries;
   }

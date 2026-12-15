@@ -42,6 +42,7 @@ class VaultWriteScheduler {
   bool _lastSaveFailed = false;
   bool _disposed = false;
   Future<void>? _activeSave;
+  bool _savesPaused = false;
 
   /// True when the in-memory database is ahead of disk, either because a
   /// save is pending/running or writes are waiting on the debounce timer.
@@ -84,7 +85,7 @@ class VaultWriteScheduler {
     _delayedPumpTimer = null;
     _immediateQueued = false;
 
-    while (!_disposed) {
+    while (!_disposed && !_savesPaused) {
       final active = _activeSave;
       if (active != null) {
         await active;
@@ -103,6 +104,22 @@ class VaultWriteScheduler {
         // next flush point (lock/background/next edit) retries.
         return;
       }
+    }
+  }
+
+  /// Stops new writes and waits for any in-flight save. Use around vault
+  /// deletion so a scheduled save can't recreate the database file.
+  Future<T> withSavesPaused<T>(Future<T> Function() action) async {
+    if (_savesPaused) throw StateError('Vault saves are already paused.');
+    _savesPaused = true;
+    _delayedPumpTimer?.cancel();
+    _delayedPumpTimer = null;
+    try {
+      await _activeSave;
+      return await action();
+    } finally {
+      _savesPaused = false;
+      if (_dirty) _queueImmediatePump();
     }
   }
 
@@ -132,7 +149,7 @@ class VaultWriteScheduler {
   }
 
   void _pump() {
-    if (_disposed || _activeSave != null || !_dirty) return;
+    if (_disposed || _savesPaused || _activeSave != null || !_dirty) return;
     final save = _runSave();
     _activeSave = save;
     save.whenComplete(() {

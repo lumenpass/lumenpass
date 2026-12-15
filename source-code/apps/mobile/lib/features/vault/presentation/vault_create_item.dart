@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tabler_icons/flutter_tabler_icons.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
 
+import '../../../core/ui/app_svg_icons.dart';
 import 'vault_create_item_bank_account.dart';
 import 'vault_create_item_credit_card.dart';
 import 'vault_create_item_identity.dart';
@@ -466,7 +467,11 @@ class _NewItemTypeRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            if (option.imagePath != null)
+            if (option.id == 'login')
+              const LoginItemTypeSvgIcon(size: 20)
+            else if (option.id == 'credit-card')
+              const CreditCardItemTypeSvgIcon(size: 20)
+            else if (option.imagePath != null)
               Image.asset(
                 option.imagePath!,
                 width: 18,

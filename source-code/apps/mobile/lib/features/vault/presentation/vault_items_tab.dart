@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
 
+import '../../../core/ui/app_svg_icons.dart';
 import '../application/vault_entries_providers.dart';
 import '../application/vault_items_list_providers.dart';
 import 'vault_all_items_screen.dart';
@@ -14,8 +15,19 @@ const _sectionSubtitle = Color(0xFF6B858D);
 const _cardBorder = Color(0xFFE3EAF0);
 const _cardSurface = Colors.white;
 const _countText = Color(0xFF56717A);
-const _chipFill = Color(0xFFE8F3F5);
-const _chipText = Color(0xFF24505A);
+const _chipText = Color(0xFF3882C2);
+const _cardRadius = BorderRadius.all(Radius.circular(12));
+const _cardShape = RoundedRectangleBorder(
+  borderRadius: _cardRadius,
+  side: BorderSide(color: _cardBorder),
+);
+const _cardShadows = [
+  BoxShadow(color: Color(0x0D0A3B48), blurRadius: 8, offset: Offset(0, 2)),
+];
+const _badgeSize = 32.0;
+const _badgeRadius = BorderRadius.all(Radius.circular(8));
+const _sectionGap = 14.0;
+const _headerGap = 6.0;
 const _floatingHeaderContentTopPadding = 74.0;
 const _contentBottomPadding = 176.0;
 const _maxVisibleTags = 24;
@@ -31,9 +43,7 @@ final _vaultTagSummariesProvider = Provider<List<_TagSummary>>((ref) {
 });
 
 /// Item-type counts, memoized for the same reason as [_vaultTagSummariesProvider].
-final _vaultItemTypeSummariesProvider = Provider<List<_ItemTypeSummary>>((
-  ref,
-) {
+final _vaultItemTypeSummariesProvider = Provider<List<_ItemTypeSummary>>((ref) {
   final entries = ref.watch(vaultVisibleEntriesProvider);
   return _buildItemTypeSummaries(entries);
 });
@@ -71,15 +81,28 @@ class VaultItemsTab extends ConsumerWidget {
                 MediaQuery.paddingOf(context).bottom + _contentBottomPadding,
               ),
               children: [
-                _PrimaryBrowseRow(
-                  title: 'All Items',
-                  count: entries.length,
-                  icon: Icons.inventory_2_outlined,
-                  iconColor: const Color(0xFF4B79E5),
-                  iconBackground: const Color(0xFFE4EDFF),
-                  onTap: () => openVaultAllItemsScreen(context),
+                _ItemsHubCard(
+                  child: _BrowseListRow(
+                    title: 'All Items',
+                    count: entries.length,
+                    leading: ClipRRect(
+                      borderRadius: _badgeRadius,
+                      child: Image.asset(
+                        'assets/images/categories/39.png',
+                        width: _badgeSize,
+                        height: _badgeSize,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const _SquareIconBadge(
+                          icon: Icons.inventory_2_outlined,
+                          iconColor: Color(0xFF4B79E5),
+                          backgroundColor: Color(0xFFE4EDFF),
+                        ),
+                      ),
+                    ),
+                    onTap: () => openVaultAllItemsScreen(context),
+                  ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: _sectionGap),
                 _SectionHeader(
                   title: 'All Categories',
                   subtitle: 'Browse by vault category',
@@ -89,7 +112,7 @@ class VaultItemsTab extends ConsumerWidget {
                     onTap: () => openCreateCategoryDialog(context, ref),
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: _headerGap),
                 _ItemsHubCard(
                   child: categories.isEmpty && uncategorizedCount == 0
                       ? const _EmptySectionState(
@@ -136,62 +159,12 @@ class VaultItemsTab extends ConsumerWidget {
                           ],
                         ),
                 ),
-                const SizedBox(height: 24),
-                const _SectionHeader(
-                  title: 'Tags',
-                  subtitle: 'Jump into frequently used tags',
-                ),
-                const SizedBox(height: 10),
-                _ItemsHubCard(
-                  child: tagSummaries.isEmpty
-                      ? const _EmptySectionState(
-                          title: 'No tags yet',
-                          message:
-                              'Add tags to items and they will show up here.',
-                        )
-                      : Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Wrap(
-                                spacing: 10,
-                                runSpacing: 10,
-                                children: displayedTags
-                                    .map(
-                                      (tag) => _TagChip(
-                                        label: tag.label,
-                                        count: tag.count,
-                                        onTap: () => openVaultAllItemsScreen(
-                                          context,
-                                          title: '#${tag.label}',
-                                          tag: tag.label,
-                                        ),
-                                      ),
-                                    )
-                                    .toList(growable: false),
-                              ),
-                              if (hiddenTagCount > 0) ...[
-                                const SizedBox(height: 14),
-                                Text(
-                                  '$hiddenTagCount more tags available',
-                                  style: const TextStyle(
-                                    color: _sectionSubtitle,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                ),
-                const SizedBox(height: 24),
+                const SizedBox(height: _sectionGap),
                 const _SectionHeader(
                   title: 'Item Types',
                   subtitle: 'Open items by template type',
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: _headerGap),
                 _ItemsHubCard(
                   child: Column(
                     children: [
@@ -210,6 +183,54 @@ class VaultItemsTab extends ConsumerWidget {
                     ],
                   ),
                 ),
+                const SizedBox(height: _sectionGap),
+                const _SectionHeader(
+                  title: 'Tags',
+                  subtitle: 'Jump into frequently used tags',
+                ),
+                const SizedBox(height: _headerGap),
+                if (tagSummaries.isEmpty)
+                  const _ItemsHubCard(
+                    child: _EmptySectionState(
+                      title: 'No tags yet',
+                      message:
+                          'Add tags to items and they will show up here.',
+                    ),
+                  )
+                else
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
+                        children: displayedTags
+                            .map(
+                              (tag) => _TagChip(
+                                label: tag.label,
+                                count: tag.count,
+                                onTap: () => openVaultAllItemsScreen(
+                                  context,
+                                  title: '#${tag.label}',
+                                  tag: tag.label,
+                                ),
+                              ),
+                            )
+                            .toList(growable: false),
+                      ),
+                      if (hiddenTagCount > 0) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          '$hiddenTagCount more tags available',
+                          style: const TextStyle(
+                            color: _sectionSubtitle,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
               ],
             ),
           ),
@@ -287,87 +308,6 @@ List<_ItemTypeSummary> _buildItemTypeSummaries(List<KdbxEntry> entries) {
       .toList(growable: false);
 }
 
-class _PrimaryBrowseRow extends StatelessWidget {
-  const _PrimaryBrowseRow({
-    required this.title,
-    required this.count,
-    required this.icon,
-    required this.iconColor,
-    required this.iconBackground,
-    required this.onTap,
-  });
-
-  final String title;
-  final int count;
-  final IconData icon;
-  final Color iconColor;
-  final Color iconBackground;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: _cardSurface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: _cardBorder),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x12093C49),
-            blurRadius: 20,
-            offset: Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(24),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(24),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-            child: Row(
-              children: [
-                _SquareIconBadge(
-                  icon: icon,
-                  iconColor: iconColor,
-                  backgroundColor: iconBackground,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      color: _sectionTitle,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Text(
-                  '$count',
-                  style: const TextStyle(
-                    color: _countText,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: Color(0xFFC7D1D6),
-                  size: 28,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({
     required this.title,
@@ -381,33 +321,33 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
                 title,
                 style: const TextStyle(
                   color: _sectionTitle,
-                  fontSize: 20,
+                  fontSize: 18,
                   fontWeight: FontWeight.w800,
                 ),
               ),
-            ),
-            if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-          ],
-        ),
-        const SizedBox(height: 4),
-        Text(
-          subtitle,
-          style: const TextStyle(
-            color: _sectionSubtitle,
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  color: _sectionSubtitle,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
           ),
         ),
+        if (trailing != null) ...[const SizedBox(width: 8), trailing!],
       ],
     );
   }
@@ -426,73 +366,46 @@ class _SectionCircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(24);
-
     return Semantics(
+      container: true,
       button: true,
       label: semanticLabel,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.28),
-              blurRadius: 18,
-              spreadRadius: -5,
-              offset: const Offset(0, 8),
+      child: SizedBox.square(
+        dimension: kMinInteractiveDimension,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Center(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  boxShadow: _cardShadows,
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.16),
+                  ),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color(0xFF145C6E),
+                      Color(0xFF0D4958),
+                      Color(0xFF0A3B48),
+                    ],
+                    stops: [0, 0.48, 1],
+                  ),
+                ),
+                child: const SizedBox.square(dimension: 36),
+              ),
+            ),
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onTap,
+                child: Center(child: Icon(icon, size: 18, color: Colors.white)),
+              ),
             ),
           ],
-        ),
-        child: ClipRRect(
-          borderRadius: radius,
-          child: Material(
-            color: Colors.transparent,
-            child: Ink(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFF145C6E),
-                    Color(0xFF0D4958),
-                    Color(0xFF0A3B48),
-                  ],
-                  stops: [0, 0.48, 1],
-                ),
-              ),
-              child: InkWell(
-                onTap: onTap,
-                borderRadius: radius,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Positioned.fill(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: radius,
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.white.withValues(alpha: 0.14),
-                              Colors.white.withValues(alpha: 0.02),
-                              Colors.black.withValues(alpha: 0.22),
-                            ],
-                            stops: const [0, 0.46, 1],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Icon(icon, size: 23, color: Colors.white),
-                  ],
-                ),
-              ),
-            ),
-          ),
         ),
       ),
     );
@@ -507,19 +420,16 @@ class _ItemsHubCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: _cardSurface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: _cardBorder),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x10093C49),
-            blurRadius: 18,
-            offset: Offset(0, 8),
-          ),
-        ],
+      decoration: const BoxDecoration(
+        borderRadius: _cardRadius,
+        boxShadow: _cardShadows,
       ),
-      child: child,
+      child: Material(
+        color: _cardSurface,
+        shape: _cardShape,
+        clipBehavior: Clip.antiAlias,
+        child: child,
+      ),
     );
   }
 }
@@ -529,8 +439,8 @@ class _BrowseListRow extends StatelessWidget {
     required this.title,
     required this.count,
     required this.leading,
-    required this.showDivider,
     required this.onTap,
+    this.showDivider = false,
     this.onLongPress,
   });
 
@@ -543,51 +453,47 @@ class _BrowseListRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        borderRadius: BorderRadius.circular(24),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: showDivider ? _cardBorder : Colors.transparent,
-              ),
-            ),
-          ),
-          child: Row(
-            children: [
-              leading,
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    color: _sectionTitle,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Text(
-                '$count',
+    return InkWell(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: kMinInteractiveDimension),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: showDivider
+            ? const BoxDecoration(
+                border: Border(bottom: BorderSide(color: _cardBorder)),
+              )
+            : null,
+        child: Row(
+          children: [
+            leading,
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                title,
                 style: const TextStyle(
-                  color: _countText,
-                  fontSize: 14,
+                  color: _sectionTitle,
+                  fontSize: 15,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(width: 6),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: Color(0xFFC7D1D6),
-                size: 26,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '$count',
+              style: const TextStyle(
+                color: _countText,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
               ),
-            ],
-          ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: Color(0xFFC7D1D6),
+              size: 22,
+            ),
+          ],
         ),
       ),
     );
@@ -607,36 +513,50 @@ class _TagChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: Ink(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: _chipFill,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: const Color(0xFFD3E7EA)),
-          ),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: const BorderRadius.all(Radius.circular(6)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 44),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                '#$label',
-                style: const TextStyle(
-                  color: _chipText,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+              Flexible(
+                child: Text(
+                  '#$label',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _chipText,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.2,
+                  ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                '$count',
-                style: const TextStyle(
-                  color: _sectionSubtitle,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
+              const SizedBox(width: 6),
+              Container(
+                constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: const Color(0xFFE3EAF0)),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '$count',
+                  style: const TextStyle(
+                    color: _sectionSubtitle,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    height: 1.1,
+                  ),
                 ),
               ),
             ],
@@ -656,7 +576,7 @@ class _EmptySectionState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 20, 18, 22),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -668,7 +588,7 @@ class _EmptySectionState extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
             message,
             style: const TextStyle(
@@ -698,14 +618,14 @@ class _SquareIconBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 42,
-      height: 42,
+      width: _badgeSize,
+      height: _badgeSize,
       decoration: BoxDecoration(
         color: backgroundColor,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: _badgeRadius,
       ),
       alignment: Alignment.center,
-      child: Icon(icon, color: iconColor, size: 22),
+      child: Icon(icon, color: iconColor, size: 18),
     );
   }
 }
@@ -717,11 +637,17 @@ class _ItemTypeLeadingVisual extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (type.id == 'login') {
+      return const LoginItemTypeSvgIcon(size: _badgeSize);
+    }
+    if (type.id == 'credit-card') {
+      return const CreditCardItemTypeSvgIcon(size: _badgeSize);
+    }
     if (type.imagePath != null && type.imagePath!.isNotEmpty) {
       return Image.asset(
         type.imagePath!,
-        width: 34,
-        height: 34,
+        width: _badgeSize,
+        height: _badgeSize,
         fit: BoxFit.contain,
         errorBuilder: (context, error, stackTrace) => _SquareIconBadge(
           icon: type.icon,
@@ -749,11 +675,11 @@ class _CategoryLeadingVisual extends StatelessWidget {
   Widget build(BuildContext context) {
     if (categoryId == kCategoryFilterUncategorized) {
       return ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: _badgeRadius,
         child: Image.asset(
           'assets/images/categories/383.png',
-          width: 34,
-          height: 34,
+          width: _badgeSize,
+          height: _badgeSize,
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => const _SquareIconBadge(
             icon: Icons.folder_open_outlined,
@@ -766,31 +692,24 @@ class _CategoryLeadingVisual extends StatelessWidget {
 
     final decoded = _decodeCategoryVisualPayload(notes);
     if (decoded == null) {
-      return const _SquareIconBadge(
-        icon: Icons.folder_outlined,
-        iconColor: Color(0xFF5A78C5),
-        backgroundColor: Color(0xFFE8EEF9),
-      );
+      return _defaultCategoryImage();
     }
 
     if (decoded.presetId.startsWith('img:')) {
       final id = decoded.presetId.substring(4).trim();
       if (id.isNotEmpty) {
         return ClipRRect(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: _badgeRadius,
           child: Image.asset(
             'assets/images/categories/$id.png',
-            width: 34,
-            height: 34,
+            width: _badgeSize,
+            height: _badgeSize,
             fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => const _SquareIconBadge(
-              icon: Icons.folder_outlined,
-              iconColor: Color(0xFF5A78C5),
-              backgroundColor: Color(0xFFE8EEF9),
-            ),
+            errorBuilder: (_, _, _) => _defaultCategoryImage(),
           ),
         );
       }
+      return _defaultCategoryImage();
     }
 
     final colors = _categoryColorForId(decoded.colorId);
@@ -798,6 +717,23 @@ class _CategoryLeadingVisual extends StatelessWidget {
       icon: _iconForCategoryPresetId(decoded.presetId),
       iconColor: colors.iconColor,
       backgroundColor: colors.fillColor,
+    );
+  }
+
+  Widget _defaultCategoryImage() {
+    return ClipRRect(
+      borderRadius: _badgeRadius,
+      child: Image.asset(
+        'assets/images/categories/1.png',
+        width: _badgeSize,
+        height: _badgeSize,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => const _SquareIconBadge(
+          icon: Icons.folder_outlined,
+          iconColor: Color(0xFF5A78C5),
+          backgroundColor: Color(0xFFE8EEF9),
+        ),
+      ),
     );
   }
 }

@@ -105,13 +105,14 @@ class VaultAutoSyncController extends StateNotifier<VaultSyncState>
   final bool _observeLifecycle;
 
   Timer? _timer;
-  bool _running = false;
+  Future<void>? _activeSync;
+  bool _syncPaused = false;
   bool _foreground = true;
 
   Duration get interval => _interval;
 
   void _restart() {
-    if (!_autoStart || !_foreground) return;
+    if (!mounted || !_autoStart || !_foreground || _syncPaused) return;
     _timer?.cancel();
     _timer = Timer.periodic(_interval, (_) {
       sync().ignore();
@@ -179,14 +180,39 @@ class VaultAutoSyncController extends StateNotifier<VaultSyncState>
   }
 
   Future<void> sync() async {
-    if (_running) return;
+    if (_syncPaused || _activeSync != null) return;
+    final sync = _sync();
+    _activeSync = sync;
+    try {
+      await sync;
+    } finally {
+      _activeSync = null;
+      _restart();
+    }
+  }
+
+  /// Wait for sync (including an in-progress reopen) before deleting a vault.
+  Future<void> withSyncPaused(Future<void> Function() action) async {
+    if (_syncPaused) throw StateError('Vault auto-sync is already paused.');
+    _syncPaused = true;
+    _timer?.cancel();
+    try {
+      await _activeSync;
+      await action();
+    } finally {
+      _syncPaused = false;
+      _restart();
+    }
+  }
+
+  Future<void> _sync() async {
     final record = await _activeRecord();
+    if (_syncPaused) return;
     if (record == null) {
       state = state.copyWith(phase: VaultSyncPhase.idle, clearError: true);
       return;
     }
 
-    _running = true;
     _timer?.cancel();
     state = state.copyWith(phase: VaultSyncPhase.syncing, clearError: true);
 
@@ -215,9 +241,6 @@ class VaultAutoSyncController extends StateNotifier<VaultSyncState>
       );
     } catch (e) {
       state = state.copyWith(phase: VaultSyncPhase.error, error: e);
-    } finally {
-      _running = false;
-      _restart();
     }
   }
 
