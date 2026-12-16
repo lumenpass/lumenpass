@@ -18,9 +18,11 @@ class OnePuxParser {
     final archive = ZipDecoder().decodeBytes(bytes);
 
     ArchiveFile? dataFile;
-    for (final file in archive) {
-      if (file.name == 'export.data') {
-        dataFile = file;
+    for (final archiveFile in archive) {
+      if (archiveFile.isFile &&
+          (archiveFile.name == 'export.data' ||
+              archiveFile.name.endsWith('/export.data'))) {
+        dataFile = archiveFile;
         break;
       }
     }
@@ -96,24 +98,42 @@ class OnePuxParser {
     final loginFields = details['loginFields'] as List<dynamic>?;
     if (loginFields != null) {
       for (final lf in loginFields) {
-        final lfMap = lf as Map<String, dynamic>;
-        final designation = lfMap['designation'] as String? ?? '';
-        final name = lfMap['name'] as String? ?? '';
-        final value = lfMap['value'] as String? ?? '';
-        final fieldType = lfMap['fieldType'] as String? ?? '';
+        if (lf is! Map<String, dynamic>) continue;
+        final designation = (lf['designation'] as String? ?? '').trim();
+        final name = (lf['name'] as String? ?? '').trim();
+        final value = lf['value'] as String? ?? '';
+        final fieldType = (lf['fieldType'] as String? ?? '').trim();
 
-        if (designation == 'username' || name == 'username') {
-          username = value;
-        } else if (designation == 'password' || name == 'password') {
-          password = value;
-        } else if (designation == 'TOTP' || fieldType == 'O') {
-          otpAuthUrl = value;
-        } else if (name.isNotEmpty && value.isNotEmpty &&
-            fieldType != 'T') {
+        final dLower = designation.toLowerCase();
+        final nLower = name.toLowerCase();
+        final ftUpper = fieldType.toUpperCase();
+
+        if (dLower == 'username' || nLower == 'username') {
+          if (value.isNotEmpty) {
+            username = value;
+          }
+        } else if (dLower == 'password' || nLower == 'password') {
+          if (value.isNotEmpty) {
+            password = value;
+          }
+        } else if (_isLoginTotpField(
+          designation: dLower,
+          name: nLower,
+          fieldType: ftUpper,
+          value: value,
+        )) {
+          final normalized = _normalizeTotp(
+            value,
+            _totpLabel(title, subtitle),
+          );
+          if (normalized != null) {
+            otpAuthUrl ??= normalized;
+          }
+        } else if (name.isNotEmpty && value.isNotEmpty && ftUpper != 'T') {
           customFields.add(CustomImportField(
             name: name,
             value: value,
-            isProtected: fieldType == 'P',
+            isProtected: ftUpper == 'P',
           ));
         }
       }
@@ -133,37 +153,62 @@ class OnePuxParser {
     final sections = details['sections'] as List<dynamic>?;
     if (sections != null) {
       for (final section in sections) {
-        final sectionMap = section as Map<String, dynamic>;
-        final sectionTitle = sectionMap['title'] as String? ?? '';
-        final fields = sectionMap['fields'] as List<dynamic>?;
+        if (section is! Map<String, dynamic>) continue;
+        final sectionTitle = (section['title'] as String? ?? '').trim();
+        final fields = section['fields'] as List<dynamic>?;
         if (fields == null) continue;
 
         for (final field in fields) {
-          final fieldMap = field as Map<String, dynamic>;
-          final fieldTitle = fieldMap['title'] as String? ?? '';
-          final valueMap = fieldMap['value'] as Map<String, dynamic>? ?? {};
+          if (field is! Map<String, dynamic>) continue;
+          final fieldId = (field['id'] as String? ?? '').trim();
+          final fieldTitle = (field['title'] as String? ?? '').trim();
+          final valueMap = field['value'] as Map<String, dynamic>? ?? {};
 
           if (valueMap.isEmpty) continue;
 
           for (final entry in valueMap.entries) {
             final v = entry.value;
-            if (v == null || v.toString().isEmpty) continue;
+            if (v == null || v is Map || v is List) continue;
+            final rawValue = v.toString();
+            if (rawValue.trim().isEmpty) continue;
 
+            final keyLower = entry.key.trim().toLowerCase();
             final fTitle = fieldTitle.toLowerCase();
-            if (fTitle == 'username' && (username == null || username.isEmpty)) {
-              username = v.toString();
+
+            if (fTitle == 'username' &&
+                (username == null || username.isEmpty)) {
+              username = rawValue;
             } else if (fTitle == 'password' &&
                 (password == null || password.isEmpty)) {
-              password = v.toString();
+              password = rawValue;
             } else if (fTitle == 'notes' && notesRaw == null) {
               // Already handled notesPlain above
-            } else if (fTitle.contains('one-time') || fTitle == 'totp') {
-              otpAuthUrl ??= v.toString();
+            } else if (_isSectionTotpField(
+              valueKey: keyLower,
+              fieldId: fieldId,
+              fieldTitle: fTitle,
+              value: rawValue,
+            )) {
+              final normalized = _normalizeTotp(
+                rawValue,
+                _totpLabel(title, subtitle),
+              );
+              if (normalized != null && otpAuthUrl == null) {
+                otpAuthUrl = normalized;
+              } else if (normalized != null && fieldTitle.isNotEmpty) {
+                customFields.add(CustomImportField(
+                  name:
+                      '${sectionTitle.isNotEmpty ? "$sectionTitle: " : ""}$fieldTitle',
+                  value: normalized,
+                  isProtected: true,
+                ));
+              }
             } else if (fieldTitle.isNotEmpty) {
               customFields.add(CustomImportField(
-                name: '${sectionTitle.isNotEmpty ? "$sectionTitle: " : ""}$fieldTitle',
-                value: v.toString(),
-                isProtected: entry.key == 'concealed',
+                name:
+                    '${sectionTitle.isNotEmpty ? "$sectionTitle: " : ""}$fieldTitle',
+                value: rawValue,
+                isProtected: keyLower == 'concealed',
               ));
             }
           }
@@ -214,6 +259,123 @@ class OnePuxParser {
   List<String> _extractTags(Map<String, dynamic> overview) {
     final tags = overview['tags'] as List<dynamic>?;
     if (tags == null || tags.isEmpty) return const <String>[];
-    return tags.map((t) => t.toString().trim()).where((t) => t.isNotEmpty).toList(growable: false);
+    return tags
+        .map((t) => t.toString().trim())
+        .where((t) => t.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  bool _isRecoveryFieldTitle(String titleLower) {
+    return titleLower.contains('recovery') || titleLower.contains('backup');
+  }
+
+  bool _isLoginTotpField({
+    required String designation,
+    required String name,
+    required String fieldType,
+    required String value,
+  }) {
+    if (designation == 'totp' || designation == 'otp' || fieldType == 'O') {
+      return true;
+    }
+    if (value.trim().toLowerCase().startsWith('otpauth://')) {
+      return true;
+    }
+    if (_isRecoveryFieldTitle(name)) {
+      return false;
+    }
+    return name == 'totp' ||
+        name == 'otp' ||
+        name.contains('one-time') ||
+        name.contains('one time');
+  }
+
+  bool _isSectionTotpField({
+    required String valueKey,
+    required String fieldId,
+    required String fieldTitle,
+    required String value,
+  }) {
+    if (valueKey == 'totp') {
+      return true;
+    }
+    if (value.trim().toLowerCase().startsWith('otpauth://')) {
+      return true;
+    }
+    if (_isRecoveryFieldTitle(fieldTitle)) {
+      return false;
+    }
+    if (fieldId.toUpperCase().startsWith('TOTP_')) {
+      return true;
+    }
+    return fieldTitle.contains('one-time') ||
+        fieldTitle.contains('one time') ||
+        fieldTitle == 'totp' ||
+        fieldTitle == 'otp';
+  }
+
+  String _totpLabel(String title, String subtitle) {
+    if (title.trim().isNotEmpty) return title.trim();
+    if (subtitle.trim().isNotEmpty) return subtitle.trim();
+    return '1Password';
+  }
+
+  /// Normalizes a 1Password TOTP value into a canonical `otpauth://` URI.
+  ///
+  /// 1PUX stores TOTP fields either as `otpauth://...` URIs or as bare Base32
+  /// secrets (sometimes grouped with spaces or hyphens). Bare secrets are
+  /// cleaned and wrapped in `otpauth://totp/<account>?secret=<SECRET>` so that
+  /// [TOTPService] and external authenticators handle them uniformly.
+  String? _normalizeTotp(String? raw, String accountLabel) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+
+    if (trimmed.toLowerCase().startsWith('otpauth://')) {
+      final uri = Uri.tryParse(trimmed) ??
+          (trimmed.contains(' ')
+              ? Uri.tryParse(trimmed.replaceAll(' ', '%20'))
+              : null);
+      if (uri == null) return trimmed;
+
+      final updatedParams = <String, String>{};
+      String? rawSecret;
+      String? secretKey;
+      for (final entry in uri.queryParameters.entries) {
+        if (entry.key.toLowerCase() == 'secret') {
+          rawSecret ??= entry.value;
+          secretKey ??= entry.key;
+          updatedParams['secret'] = entry.value;
+        } else {
+          updatedParams[entry.key] = entry.value;
+        }
+      }
+
+      if (rawSecret == null || rawSecret.trim().isEmpty) {
+        return trimmed;
+      }
+
+      final cleanedSecret =
+          rawSecret.replaceAll(RegExp(r'[\s-]+'), '').toUpperCase();
+      if (!RegExp(r'^[A-Z2-7=]+$').hasMatch(cleanedSecret)) {
+        return trimmed;
+      }
+      if (cleanedSecret == rawSecret &&
+          secretKey == 'secret' &&
+          !trimmed.contains(' ')) {
+        return trimmed;
+      }
+
+      updatedParams['secret'] = cleanedSecret;
+      return uri.replace(queryParameters: updatedParams).toString();
+    }
+
+    final secret = trimmed.replaceAll(RegExp(r'[\s-]+'), '').toUpperCase();
+    if (secret.isEmpty) return null;
+
+    final account = Uri.encodeComponent(
+      accountLabel.trim().isEmpty ? '1Password' : accountLabel.trim(),
+    );
+    return 'otpauth://totp/$account?secret=$secret';
   }
 }
