@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/services/cloud_database_service.dart';
 import '../../../core/services/s3_regions.dart';
 import '../../../core/services/s3_service.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 
 const _kInk = Color(0xFF0A3B48);
 const _kBg = Color(0xFFF4F9FA);
@@ -201,15 +202,7 @@ class _S3ConfigDialogState extends ConsumerState<S3ConfigDialog> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _kBg,
-      appBar: AppBar(
-        backgroundColor: _kInk,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        title: const Text(
-          'Connect to Amazon S3',
-          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
-        ),
-      ),
+      appBar: const LumenBrandAppBar(title: 'Connect to Amazon S3'),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -266,47 +259,23 @@ class _S3ConfigDialogState extends ConsumerState<S3ConfigDialog> {
               _buildMessage(),
             ],
             const SizedBox(height: 20),
-            OutlinedButton.icon(
+            LumenGlassButton.secondary(
+              label: 'Test Connection',
+              icon: Icons.wifi_tethering_rounded,
+              expanded: true,
+              height: 46,
+              isLoading: _busy,
               onPressed: _busy ? null : _test,
-              icon: _busy
-                  ? const SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.wifi_tethering_rounded, size: 18),
-              label: const Text('Test Connection'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: _kInk,
-                side: BorderSide(color: _kBorder),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
             ),
             const SizedBox(height: 10),
-            FilledButton(
+            LumenGlassButton.primary(
+              label: 'Connect',
+              expanded: true,
+              height: 48,
+              isLoading: _busy,
               onPressed: (_busy || !_connectionVerified || !_hasPath)
                   ? null
                   : _connect,
-              style: FilledButton.styleFrom(
-                backgroundColor: _kInk,
-                disabledBackgroundColor: _kMuted.withValues(alpha: 0.35),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 15),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              child: _busy
-                  ? const SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Text('Connect'),
             ),
           ],
         ),
@@ -672,27 +641,18 @@ class _S3PrefixBrowserPageState extends State<_S3PrefixBrowserPage> {
     final folders = _folders ?? const <CloudFolder>[];
     return Scaffold(
       backgroundColor: _kBg,
-      appBar: AppBar(
-        backgroundColor: _kInk,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        leading: _breadcrumb.isEmpty
+      appBar: LumenBrandAppBar(
+        title: _breadcrumb.isEmpty ? 'Select S3 Path' : _breadcrumb.last.name,
+        onLeadingPressed: _breadcrumb.isEmpty
             ? null
-            : IconButton(
-                icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: _loading ? null : _navigateUp,
-              ),
-        title: Text(
-          _breadcrumb.isEmpty ? 'Select S3 Path' : _breadcrumb.last.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
-        ),
+            : (_loading ? null : _navigateUp),
         actions: <Widget>[
-          IconButton(
-            icon: const Icon(Icons.create_new_folder_outlined),
+          LumenBrandHeaderCircleButton(
             tooltip: 'New folder',
-            onPressed: (_loading || _creating) ? null : _createFolder,
+            icon: Icons.create_new_folder_outlined,
+            iconSize: 19,
+            size: 36,
+            onTap: (_loading || _creating) ? null : _createFolder,
           ),
         ],
       ),
@@ -737,8 +697,8 @@ class _S3PrefixBrowserPageState extends State<_S3PrefixBrowserPage> {
   Widget _buildBreadcrumb() {
     return Container(
       width: double.infinity,
-      color: _kInk,
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+      decoration: lumenCardHeaderDecoration,
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -748,10 +708,10 @@ class _S3PrefixBrowserPageState extends State<_S3PrefixBrowserPage> {
                 setState(() => _breadcrumb.clear());
                 _load();
               },
-              child: Text(
+              child: const Text(
                 'Root',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.82),
+                  color: lumenBrandMuted,
                   fontWeight: FontWeight.w600,
                   fontSize: 12,
                 ),
@@ -761,7 +721,7 @@ class _S3PrefixBrowserPageState extends State<_S3PrefixBrowserPage> {
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 6),
                 child: Icon(Icons.chevron_right,
-                    size: 14, color: Colors.white54),
+                    size: 14, color: lumenBrandMuted),
               ),
               GestureDetector(
                 onTap: () {
@@ -773,8 +733,8 @@ class _S3PrefixBrowserPageState extends State<_S3PrefixBrowserPage> {
                   _breadcrumb[i].name,
                   style: TextStyle(
                     color: i == _breadcrumb.length - 1
-                        ? Colors.white
-                        : Colors.white.withValues(alpha: 0.82),
+                        ? lumenBrandInk
+                        : lumenBrandMuted,
                     fontWeight: i == _breadcrumb.length - 1
                         ? FontWeight.w600
                         : FontWeight.w400,
@@ -855,32 +815,20 @@ class _S3PrefixBrowserPageState extends State<_S3PrefixBrowserPage> {
         child: Row(
           children: <Widget>[
             Expanded(
-              child: OutlinedButton(
+              child: LumenGlassButton.secondary(
+                label: 'Cancel',
+                expanded: true,
+                height: 46,
                 onPressed: () => Navigator.of(context).pop(),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _kInk,
-                  side: BorderSide(color: _kBorder),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: const Text('Cancel'),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: FilledButton(
-                onPressed: () =>
-                    Navigator.of(context).pop(_currentPath),
-                style: FilledButton.styleFrom(
-                  backgroundColor: _kInk,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: const Text('Select This Folder'),
+              child: LumenGlassButton.primary(
+                label: 'Select This Folder',
+                expanded: true,
+                height: 46,
+                onPressed: () => Navigator.of(context).pop(_currentPath),
               ),
             ),
           ],

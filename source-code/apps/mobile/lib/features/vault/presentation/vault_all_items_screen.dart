@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
 
 import '../../../core/repository/providers.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 import '../application/vault_entries_providers.dart';
 import '../application/vault_items_list_providers.dart';
 import 'vault_create_item.dart';
@@ -296,14 +297,12 @@ class _VaultAllItemsScreenState extends ConsumerState<VaultAllItemsScreen> {
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: LumenBrandHeaderCircleButton(
         tooltip: 'Add item',
-        onPressed: () => showAddNewItemOverlay(context),
-        backgroundColor: _headerInk,
-        foregroundColor: Colors.white,
-        elevation: 4,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.add_rounded, size: 26),
+        icon: Icons.add_rounded,
+        iconSize: 22,
+        size: 44,
+        onTap: () => showAddNewItemOverlay(context),
       ),
     );
   }
@@ -554,7 +553,7 @@ KdbxGroup? _findGroupByUuid(KdbxGroup group, String uuid) {
   return null;
 }
 
-/// Shared compact page header for vault browse and search.
+/// Shared brand header for vault browse and search screens.
 class VaultBrowseAppBar extends StatelessWidget implements PreferredSizeWidget {
   const VaultBrowseAppBar({super.key, required this.title, this.sortAction});
 
@@ -562,42 +561,14 @@ class VaultBrowseAppBar extends StatelessWidget implements PreferredSizeWidget {
   final Widget? sortAction;
 
   @override
-  Size get preferredSize => const Size.fromHeight(kMinInteractiveDimension);
+  Size get preferredSize => const Size.fromHeight(64);
 
   @override
   Widget build(BuildContext context) {
-    return AppBar(
+    return LumenBrandAppBar(
+      title: title,
       toolbarHeight: preferredSize.height,
-      leadingWidth: 56,
-      titleSpacing: 4,
-      centerTitle: true,
-      backgroundColor: _headerInk,
-      foregroundColor: Colors.white,
-      surfaceTintColor: Colors.transparent,
-      scrolledUnderElevation: 0,
-      systemOverlayStyle: SystemUiOverlayStyle.light,
-      leading: Padding(
-        padding: const EdgeInsetsDirectional.only(start: 8),
-        child: IconButton(
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          icon: const BackButtonIcon(),
-          iconSize: 18,
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-      ),
-      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      titleTextStyle: const TextStyle(
-        color: Colors.white,
-        fontSize: 16,
-        fontWeight: FontWeight.w700,
-      ),
-      actionsPadding: const EdgeInsetsDirectional.only(end: 8),
-      actions: [
-        if (sortAction != null)
-          sortAction!
-        else
-          const SizedBox(width: kMinInteractiveDimension),
-      ],
+      actions: [if (sortAction != null) sortAction!],
     );
   }
 }

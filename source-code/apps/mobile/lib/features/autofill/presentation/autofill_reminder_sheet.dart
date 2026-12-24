@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/ui/app_snack_bar.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 import '../../../core/ui/lumenpass_wordmark.dart';
 import '../application/autofill_bridge.dart';
 import '../application/autofill_providers.dart';
@@ -201,43 +202,14 @@ class _AutoFillReminderSheetState extends ConsumerState<AutoFillReminderSheet> {
               Row(
                 children: [
                   Expanded(
-                    child: ElevatedButton.icon(
+                    child: LumenGlassButton.primary(
+                      label: _isOpening ? 'Opening…' : 'AutoFill Settings',
+                      icon: Icons.arrow_outward_rounded,
+                      expanded: true,
+                      height: 48,
+                      borderRadius: 14,
+                      isLoading: _isOpening,
                       onPressed: _isOpening ? null : _openSettings,
-                      icon: _isOpening
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Icon(Icons.arrow_outward_rounded, size: 17),
-                      label: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          _isOpening ? 'Opening…' : 'AutoFill Settings',
-                          maxLines: 1,
-                          style: const TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.1,
-                          ),
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _kInk,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        minimumSize: const Size(0, 48),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 14,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
                     ),
                   ),
                   const SizedBox(width: 10),

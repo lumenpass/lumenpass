@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/services/release_api_client.dart';
 import '../../../core/ui/app_snack_bar.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 
 const _kInk = Color(0xFF0A3B48);
 const _kInkStrong = Color(0xFF0B1F26);
@@ -143,21 +144,13 @@ class _VersionChangeLogDialog extends StatelessWidget {
             ),
             if (storeUrl.isNotEmpty) ...[
               const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: () => _openStore(context, storeUrl),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _kInk,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  icon: const Icon(Icons.download_rounded, size: 18),
-                  label: const Text('Open in Store'),
-                ),
+              LumenGlassButton.primary(
+                label: 'Open in Store',
+                icon: Icons.download_rounded,
+                expanded: true,
+                height: 48,
+                borderRadius: 14,
+                onPressed: () => _openStore(context, storeUrl),
               ),
             ],
           ],

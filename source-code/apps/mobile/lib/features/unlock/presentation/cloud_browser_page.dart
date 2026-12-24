@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import '../../../core/services/cloud_database_service.dart';
 import '../../../core/services/cloud_vault_cache.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 import '../application/database_registry.dart';
 import 'add_vault_sheet.dart';
 
@@ -461,9 +462,8 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
         ? accountEmail
         : 'Signed in';
 
-    return Container(
-      color: _kInk,
-      padding: EdgeInsets.fromLTRB(8, topInset + 4, 8, 12),
+    return LumenBrandHeaderContainer(
+      padding: EdgeInsets.fromLTRB(12, topInset + 8, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -471,11 +471,14 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               if (_breadcrumb.isNotEmpty) ...[
-                _HeaderActionButton(
-                  icon: Icons.arrow_back_rounded,
+                LumenBrandHeaderCircleButton(
+                  tooltip: 'Back',
+                  icon: Icons.arrow_back_ios_new_rounded,
+                  iconSize: 16,
+                  size: 36,
                   onTap: _navigateUp,
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 8),
               ],
               Expanded(
                 child: Row(
@@ -484,8 +487,9 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.14),
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: lumenBrandBorder),
                       ),
                       padding: const EdgeInsets.all(6),
                       child: Image.asset(_brandAsset, fit: BoxFit.contain),
@@ -502,7 +506,7 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.titleLarge
                                 ?.copyWith(
-                                  color: Colors.white,
+                                  color: lumenBrandInk,
                                   fontWeight: FontWeight.w700,
                                   fontSize: 18,
                                 ),
@@ -511,8 +515,8 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                             accountLine,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.62),
+                            style: const TextStyle(
+                              color: lumenBrandMuted,
                               fontSize: 12,
                               height: 1.25,
                             ),
@@ -523,10 +527,12 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                   ],
                 ),
               ),
-              _HeaderActionButton(
+              LumenBrandHeaderCircleButton(
+                tooltip: 'Refresh',
                 icon: Icons.refresh_rounded,
+                iconSize: 19,
+                size: 36,
                 onTap: _loading || _importing ? null : _loadEntries,
-                filled: true,
               ),
             ],
           ),
@@ -576,9 +582,9 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
               style: const TextStyle(color: _kDanger, fontSize: 13),
             ),
             const SizedBox(height: 14),
-            OutlinedButton(
+            LumenGlassButton.primary(
+              label: 'Retry',
               onPressed: _loadEntries,
-              child: const Text('Retry'),
             ),
           ],
         ),
@@ -982,33 +988,20 @@ class _CloudBrowserFooter extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: OutlinedButton(
+              child: LumenGlassButton.secondary(
+                label: 'Cancel',
+                expanded: true,
+                height: 46,
                 onPressed: cancelEnabled ? onCancel : null,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _kInk,
-                  side: BorderSide(color: _kBorder),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: const Text('Cancel'),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: FilledButton(
+              child: LumenGlassButton.primary(
+                label: selectLabel,
+                expanded: true,
+                height: 46,
                 onPressed: canSelect ? onSelect : null,
-                style: FilledButton.styleFrom(
-                  backgroundColor: _kInk,
-                  disabledBackgroundColor: _kMuted.withValues(alpha: 0.35),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: Text(selectLabel),
               ),
             ),
           ],

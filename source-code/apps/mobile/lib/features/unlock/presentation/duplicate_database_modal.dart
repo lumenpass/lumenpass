@@ -13,6 +13,7 @@ import '../../../core/services/cloud_vault_cache.dart';
 import '../../../core/services/sftp_service.dart';
 import '../../../core/services/s3_service.dart';
 import '../../../core/services/webdav_service.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 import '../application/database_registry.dart';
 import 'cloud_browser_page.dart';
 import 'sftp_config_page.dart';
@@ -118,17 +119,11 @@ class _DuplicateDatabaseModalState
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _kBg,
-      appBar: AppBar(
-        backgroundColor: _kInk,
-        foregroundColor: Colors.white,
-        title: const Text(
-          'Duplicate Database',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.close_rounded),
-          onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
-        ),
+      appBar: LumenBrandAppBar(
+        title: 'Duplicate Database',
+        showClose: true,
+        onLeadingPressed:
+            _isSubmitting ? null : () => Navigator.of(context).pop(),
       ),
       body: SafeArea(
         child: Column(
@@ -416,20 +411,10 @@ class _DuplicateDatabaseModalState
 
   Widget _buildActionButton(_TileAction action) {
     final enabled = action.onTap != null && !_isSubmitting;
-    return OutlinedButton(
+    return LumenGlassButton.secondary(
+      label: action.label,
+      compact: true,
       onPressed: enabled ? action.onTap : null,
-      style: OutlinedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        foregroundColor: _kInk,
-        side: BorderSide(color: _kBorder),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
-      ),
-      child: Text(
-        action.label,
-        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-      ),
     );
   }
 
@@ -467,42 +452,22 @@ class _DuplicateDatabaseModalState
         child: Row(
           children: [
             Expanded(
-              child: OutlinedButton(
+              child: LumenGlassButton.secondary(
+                label: 'Cancel',
+                expanded: true,
+                height: 46,
                 onPressed:
                     _isSubmitting ? null : () => Navigator.of(context).pop(),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _kInk,
-                  side: const BorderSide(color: _kBorder),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: const Text('Cancel'),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: FilledButton(
+              child: LumenGlassButton.primary(
+                label: 'Duplicate',
+                expanded: true,
+                height: 46,
+                isLoading: _isSubmitting,
                 onPressed: _isSubmitting ? null : _submit,
-                style: FilledButton.styleFrom(
-                  backgroundColor: _kInk,
-                  disabledBackgroundColor: _kMuted.withValues(alpha: 0.4),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: _isSubmitting
-                    ? const SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Text('Duplicate'),
               ),
             ),
           ],

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
 
 import '../../../core/ui/app_svg_icons.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 import '../application/vault_entries_providers.dart';
 import '../application/vault_items_list_providers.dart';
 import 'vault_all_items_screen.dart';
@@ -24,11 +25,11 @@ const _cardShape = RoundedRectangleBorder(
 const _cardShadows = [
   BoxShadow(color: Color(0x0D0A3B48), blurRadius: 8, offset: Offset(0, 2)),
 ];
-const _badgeSize = 32.0;
-const _badgeRadius = BorderRadius.all(Radius.circular(8));
+const _badgeSize = 24.0;
+const _badgeRadius = BorderRadius.all(Radius.circular(6));
 const _sectionGap = 14.0;
 const _headerGap = 6.0;
-const _floatingHeaderContentTopPadding = 74.0;
+const _floatingHeaderContentTopPadding = 16.0;
 const _contentBottomPadding = 176.0;
 const _maxVisibleTags = 24;
 const String _kCategoryIconNotesPrefix = 'lumenpass-category-icon:';
@@ -376,33 +377,12 @@ class _SectionCircleButton extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             Center(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  boxShadow: _cardShadows,
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.16),
-                  ),
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Color(0xFF145C6E),
-                      Color(0xFF0D4958),
-                      Color(0xFF0A3B48),
-                    ],
-                    stops: [0, 0.48, 1],
-                  ),
-                ),
-                child: const SizedBox.square(dimension: 36),
-              ),
-            ),
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                customBorder: const CircleBorder(),
+              child: LumenBrandHeaderCircleButton(
+                tooltip: semanticLabel,
+                icon: icon,
+                iconSize: 14,
+                size: 28,
                 onTap: onTap,
-                child: Center(child: Icon(icon, size: 18, color: Colors.white)),
               ),
             ),
           ],
@@ -625,7 +605,7 @@ class _SquareIconBadge extends StatelessWidget {
         borderRadius: _badgeRadius,
       ),
       alignment: Alignment.center,
-      child: Icon(icon, color: iconColor, size: 18),
+      child: Icon(icon, color: iconColor, size: 14),
     );
   }
 }

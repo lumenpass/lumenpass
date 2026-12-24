@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/ui/lumen_brand_chrome.dart';
 import '../application/credential_exchange_controller.dart';
 import '../domain/import_parsed_item.dart';
 
@@ -490,49 +491,25 @@ class _PreviewFooter extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: SizedBox(
+            child: LumenGlassButton.secondary(
+              label: 'Cancel',
+              expanded: true,
               height: 48,
-              child: OutlinedButton(
-                onPressed: onCancel,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _kMuted,
-                  side: const BorderSide(color: _kDivider),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: const Text(
-                  'Cancel',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                ),
-              ),
+              borderRadius: 12,
+              onPressed: onCancel,
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
             flex: 2,
-            child: SizedBox(
+            child: LumenGlassButton.primary(
+              label: selectedCount == 0
+                  ? 'Select items'
+                  : 'Start Import ($selectedCount)',
+              expanded: true,
               height: 48,
-              child: FilledButton(
-                onPressed: enabled ? onImport : null,
-                style: FilledButton.styleFrom(
-                  backgroundColor: _kAccent,
-                  disabledBackgroundColor:
-                      _kAccent.withValues(alpha: 0.35),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: Text(
-                  selectedCount == 0
-                      ? 'Select items'
-                      : 'Start Import ($selectedCount)',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
+              borderRadius: 12,
+              onPressed: enabled ? onImport : null,
             ),
           ),
         ],
@@ -591,58 +568,29 @@ class _LockedView extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 28),
-        SizedBox(
-          width: double.infinity,
-          height: 50,
-          child: FilledButton(
-            onPressed: () {
-              // Re-check vault state — user may have unlocked while sheet
-              // was showing. If still locked, dismiss so they can unlock.
-              controller.retryAfterUnlock();
-              final updated = ref.read(cxpImportControllerProvider);
-              if (updated.status == CxpImportStatus.lockedNoVault) {
-                // Still locked — dismiss the sheet so the user can
-                // navigate to the unlock screen. The payload stays
-                // in-memory; main.dart's listener will re-show the sheet
-                // once `retryAfterUnlock()` succeeds.
-                Navigator.of(context).pop();
-              }
-              // If promoted to `received`, the sheet rebuilds automatically
-              // into the preview list — no extra action needed.
-            },
-            style: FilledButton.styleFrom(
-              backgroundColor: _kAccent,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: const Text(
-              'Unlock Vault',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-            ),
-          ),
+        LumenGlassButton.primary(
+          label: 'Unlock Vault',
+          expanded: true,
+          height: 48,
+          borderRadius: 12,
+          onPressed: () {
+            controller.retryAfterUnlock();
+            final updated = ref.read(cxpImportControllerProvider);
+            if (updated.status == CxpImportStatus.lockedNoVault) {
+              Navigator.of(context).pop();
+            }
+          },
         ),
         const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          height: 50,
-          child: OutlinedButton(
-            onPressed: () {
-              controller.dismiss();
-              Navigator.of(context).pop();
-            },
-            style: OutlinedButton.styleFrom(
-              foregroundColor: _kMuted,
-              side: const BorderSide(color: _kDivider),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: const Text(
-              'Cancel',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-            ),
-          ),
+        LumenGlassButton.secondary(
+          label: 'Cancel',
+          expanded: true,
+          height: 48,
+          borderRadius: 12,
+          onPressed: () {
+            controller.dismiss();
+            Navigator.of(context).pop();
+          },
         ),
       ],
     );

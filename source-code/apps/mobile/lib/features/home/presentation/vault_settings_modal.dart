@@ -1,8 +1,8 @@
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_tabler_icons/flutter_tabler_icons.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -19,6 +19,7 @@ import '../../../core/services/biometric_auth_service.dart';
 
 import '../../../core/ui/app_snack_bar.dart';
 import '../../../core/ui/app_svg_icons.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 import '../../../l10n/app_localizations.dart';
 
 void showVaultSettingsModal(BuildContext context) {
@@ -190,27 +191,8 @@ class _VaultSettingsScreen extends StatelessWidget {
 // Shared Settings chrome
 // ──────────────────────────────────────────────────────────────────────────────
 
-AppBar _settingsAppBar(String title, {bool showClose = false}) {
-  return AppBar(
-    automaticallyImplyLeading: false,
-    centerTitle: true,
-    backgroundColor: _kLabel,
-    foregroundColor: Colors.white,
-    systemOverlayStyle: SystemUiOverlayStyle.light,
-    leading: showClose ? null : const BackButton(),
-    title: Text(
-      title,
-      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-    ),
-    actions: showClose
-        ? const [
-            Padding(
-              padding: EdgeInsetsDirectional.only(end: 8),
-              child: CloseButton(),
-            ),
-          ]
-        : null,
-  );
+PreferredSizeWidget _settingsAppBar(String title, {bool showClose = false}) {
+  return LumenBrandAppBar(title: title, showClose: showClose);
 }
 
 class _SettingsCard extends StatelessWidget {
@@ -683,6 +665,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _ValueRow(
             icon: Icons.language_rounded,
             iconColor: const Color(0xFF0EA5E9),
+            svgAsset: 'assets/icons/settings_language.svg',
             title: l.generalLanguage,
             value: languageLabel,
             onTap: () async {
@@ -714,6 +697,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _ValueRow(
             icon: Icons.tab_rounded,
             iconColor: const Color(0xFF14B8A6),
+            svgAsset: 'assets/icons/settings_default_tab.svg',
             title: l.generalDefaultTab,
             value: defaultTabLabel,
             onTap: () async {
@@ -745,6 +729,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _ValueRow(
             icon: Icons.history_rounded,
             iconColor: const Color(0xFFF59E0B),
+            svgAsset: 'assets/icons/settings_quick_vault.svg',
             title: l.generalQuickVaultSelection,
             value: quickVaultLabel,
             onTap: () async {
@@ -808,6 +793,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _AsyncToggleRow(
             icon: Icons.pin_rounded,
             iconColor: const Color(0xFF5856D6),
+            svgAsset: 'assets/icons/settings_pin_unlock.svg',
             title: 'PIN unlock',
 
             getValue: () => vaultId == null
@@ -860,6 +846,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _ValueRow(
             icon: Icons.lock_clock_rounded,
             iconColor: const Color(0xFF007AFF),
+            svgAsset: 'assets/icons/settings_auto_lock.svg',
             title: 'Auto-lock',
             value: security.autoLock.label,
             onTap: () async {
@@ -891,6 +878,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _ToggleRow(
             icon: Icons.credit_card_rounded,
             iconColor: const Color(0xFF5856D6),
+            leadingWidget: const CreditCardItemTypeSvgIcon(size: 26),
             title: 'Hide full credit card number',
             subtitle: 'Show only the first 4 and last 3 digits when viewing',
             value: security.hideCreditCardNumber,
@@ -905,6 +893,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _ValueRow(
             icon: Icons.content_paste_off_rounded,
             iconColor: const Color(0xFFFF9500),
+            svgAsset: 'assets/icons/settings_clear_clipboard.svg',
             title: 'Clear clipboard',
             value: security.clipboardClear.label,
             onTap: () async {
@@ -1298,6 +1287,17 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _ChevronRow(
             icon: Icons.code_rounded,
             iconColor: const Color(0xFFFF9500),
+            leading: SizedBox.square(
+              dimension: 32,
+              child: Center(
+                child: SvgPicture.asset(
+                  'assets/icons/github.svg',
+                  width: 26,
+                  height: 26,
+                  excludeFromSemantics: true,
+                ),
+              ),
+            ),
             title: 'Source code & Apache-2.0 license',
             subtitle: 'github.com/lumenpass/lumenpass',
             isExternal: true,
@@ -1307,6 +1307,17 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _ChevronRow(
             icon: Icons.language_rounded,
             iconColor: const Color(0xFF34C759),
+            leading: SizedBox.square(
+              dimension: 32,
+              child: Center(
+                child: SvgPicture.asset(
+                  'assets/icons/website.svg',
+                  width: 26,
+                  height: 26,
+                  excludeFromSemantics: true,
+                ),
+              ),
+            ),
             title: 'Website',
             subtitle: 'https://www.lumenpass.app',
             isExternal: true,
@@ -1559,6 +1570,8 @@ class _ToggleRow extends StatelessWidget {
     required this.value,
     this.onChanged,
     this.subtitle,
+    this.svgAsset,
+    this.leadingWidget,
   });
 
   final IconData icon;
@@ -1567,6 +1580,8 @@ class _ToggleRow extends StatelessWidget {
   final String? subtitle;
   final bool value;
   final ValueChanged<bool>? onChanged;
+  final String? svgAsset;
+  final Widget? leadingWidget;
 
   @override
   Widget build(BuildContext context) {
@@ -1574,7 +1589,26 @@ class _ToggleRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       child: Row(
         children: [
-          _LeadingIcon(icon: icon, color: iconColor),
+          if (leadingWidget != null)
+            SizedBox(
+              width: 30,
+              height: 30,
+              child: Center(child: leadingWidget),
+            )
+          else if (svgAsset != null)
+            SizedBox(
+              width: 30,
+              height: 30,
+              child: Center(
+                child: SvgPicture.asset(
+                  svgAsset!,
+                  width: 26,
+                  height: 26,
+                ),
+              ),
+            )
+          else
+            _LeadingIcon(icon: icon, color: iconColor),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -1616,6 +1650,7 @@ class _ValueRow extends StatelessWidget {
     required this.title,
     required this.value,
     required this.onTap,
+    this.svgAsset,
   });
 
   final IconData icon;
@@ -1623,6 +1658,7 @@ class _ValueRow extends StatelessWidget {
   final String title;
   final String value;
   final VoidCallback onTap;
+  final String? svgAsset;
 
   @override
   Widget build(BuildContext context) {
@@ -1632,7 +1668,20 @@ class _ValueRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            _LeadingIcon(icon: icon, color: iconColor),
+            if (svgAsset != null)
+              SizedBox(
+                width: 30,
+                height: 30,
+                child: Center(
+                  child: SvgPicture.asset(
+                    svgAsset!,
+                    width: 26,
+                    height: 26,
+                  ),
+                ),
+              )
+            else
+              _LeadingIcon(icon: icon, color: iconColor),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
@@ -1659,6 +1708,7 @@ class _ChevronRow extends StatelessWidget {
     required this.iconColor,
     required this.title,
     required this.onTap,
+    this.leading,
     this.subtitle,
     this.titleColor = _kLabel,
     this.showChevron = true,
@@ -1667,6 +1717,7 @@ class _ChevronRow extends StatelessWidget {
 
   final IconData icon;
   final Color iconColor;
+  final Widget? leading;
   final String title;
   final String? subtitle;
   final Color titleColor;
@@ -1682,7 +1733,7 @@ class _ChevronRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            _LeadingIcon(icon: icon, color: iconColor),
+            leading ?? _LeadingIcon(icon: icon, color: iconColor),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -1841,17 +1892,11 @@ Future<bool?> _confirmDisableUnlock(
                 Row(
                   children: [
                     Expanded(
-                      child: OutlinedButton(
+                      child: LumenGlassButton.secondary(
+                        label: 'Cancel',
+                        expanded: true,
+                        height: 46,
                         onPressed: () => Navigator.of(ctx).pop(false),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: _kLabel,
-                          side: const BorderSide(color: _kDivider),
-                          minimumSize: const Size.fromHeight(46),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                        ),
-                        child: const Text('Cancel'),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -1975,6 +2020,7 @@ class _BiometricToggleRowState extends ConsumerState<_BiometricToggleRow> {
       child: _ToggleRow(
         icon: Icons.fingerprint_rounded,
         iconColor: const Color(0xFF34C759),
+        svgAsset: 'assets/icons/settings_biometric.svg',
         title: 'Biometric unlock',
         subtitle: subtitle,
         value: _enabled,
@@ -1993,11 +2039,13 @@ class _AsyncToggleRow extends StatefulWidget {
     required this.title,
     required this.getValue,
     this.onChanged,
+    this.svgAsset,
   });
 
   final IconData icon;
   final Color iconColor;
   final String title;
+  final String? svgAsset;
 
   final Future<bool> Function() getValue;
   final Future<void> Function(bool)? onChanged;
@@ -2034,6 +2082,7 @@ class _AsyncToggleRowState extends State<_AsyncToggleRow> {
       child: _ToggleRow(
         icon: widget.icon,
         iconColor: widget.iconColor,
+        svgAsset: widget.svgAsset,
         title: widget.title,
         value: _value,
         onChanged: disabled
@@ -2121,19 +2170,11 @@ class _PasswordConfirmSheetState extends State<_PasswordConfirmSheet> {
               ),
             ),
             const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: FilledButton(
-                onPressed: _submitting ? null : _submit,
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF0A3B48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                ),
-                child: const Text('Confirm'),
-              ),
+            LumenGlassButton.primary(
+              label: 'Confirm',
+              expanded: true,
+              height: 48,
+              onPressed: _submitting ? null : _submit,
             ),
             const SizedBox(height: 8),
             Center(
@@ -2386,37 +2427,34 @@ class _SettingsModalHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: _kLabel,
-      child: SizedBox(
-        width: double.infinity,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (showHandle)
-              Container(
-                margin: const EdgeInsets.only(top: 8),
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.white38,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-              child: Text(
-                title,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                ),
+    return LumenCardHeader(
+      padding: EdgeInsets.zero,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showHandle)
+            Container(
+              margin: const EdgeInsets.only(top: 8),
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: const Color(0xFFCCCCCC),
+                borderRadius: BorderRadius.circular(2),
               ),
             ),
-          ],
-        ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            child: Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: lumenBrandInk,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -6,6 +6,7 @@ import 'package:lumenpass_core/lumenpass_core.dart';
 import '../../../core/repository/providers.dart';
 import '../../../core/ui/app_snack_bar.dart';
 import '../../../core/ui/app_svg_icons.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 import '../application/vault_entries_providers.dart';
 import '../application/vault_items_list_providers.dart';
 import 'vault_create_item_models.dart';
@@ -1401,24 +1402,10 @@ class _CategoryEditorDialogState extends ConsumerState<_CategoryEditorDialog> {
 
     return Scaffold(
       backgroundColor: _background,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        centerTitle: true,
-        backgroundColor: _ink,
-        foregroundColor: Colors.white,
-        systemOverlayStyle: SystemUiOverlayStyle.light,
-        title: Text(
-          _editing ? 'Edit category' : 'Create category',
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 8),
-            child: CloseButton(
-              onPressed: _saving ? null : () => Navigator.of(context).pop(),
-            ),
-          ),
-        ],
+      appBar: LumenBrandAppBar(
+        title: _editing ? 'Edit category' : 'Create category',
+        showClose: true,
+        onLeadingPressed: _saving ? null : () => Navigator.of(context).pop(),
       ),
       body: SafeArea(
         top: false,
@@ -1604,71 +1591,27 @@ class _CategoryEditorDialogState extends ConsumerState<_CategoryEditorDialog> {
                     child: Row(
                       children: [
                         Expanded(
-                          child: OutlinedButton(
+                          child: LumenGlassButton.secondary(
+                            label: 'Cancel',
+                            expanded: true,
+                            height: 44,
+                            borderRadius: 10,
                             onPressed: _saving
                                 ? null
                                 : () => Navigator.of(context).pop(),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: _text,
-                              side: const BorderSide(color: _border),
-                              minimumSize: const Size.fromHeight(40),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 8,
-                              ),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            child: const Text(
-                              'Cancel',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
                           ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: FilledButton(
+                          child: LumenGlassButton.primary(
+                            label: _saving
+                                ? (_editing ? 'Saving...' : 'Creating...')
+                                : (_editing ? 'Save' : 'Create'),
+                            expanded: true,
+                            height: 44,
+                            borderRadius: 10,
+                            isLoading: _saving,
                             onPressed: canSubmit ? _save : null,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: _ink,
-                              minimumSize: const Size.fromHeight(40),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 8,
-                              ),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              textStyle: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            child: _saving
-                                ? Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        _editing ? 'Saving...' : 'Creating...',
-                                      ),
-                                    ],
-                                  )
-                                : Text(_editing ? 'Save' : 'Create'),
                           ),
                         ),
                       ],

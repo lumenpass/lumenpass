@@ -9,6 +9,7 @@ import 'package:lumenpass_core/lumenpass_core.dart';
 import '../../../core/repository/providers.dart';
 import '../../../core/ui/app_snack_bar.dart';
 import '../../../core/ui/app_svg_icons.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 import '../application/vault_items_list_providers.dart';
 import '../../../features/settings/application/vault_security_provider.dart';
 import 'vault_create_item.dart';
@@ -44,20 +45,117 @@ Future<void> showItemDetailsModal(
   BuildContext context, {
   required KdbxEntry entry,
   String? categoryName,
-}) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (_) => _ItemDetailsSheet(entry: entry, categoryName: categoryName),
-  );
+}) async {
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  OverlayEntry? loadingEntry;
+  void removeLoadingOverlay() {
+    loadingEntry?.remove();
+    loadingEntry = null;
+  }
+
+  if (overlay != null) {
+    loadingEntry = OverlayEntry(
+      builder: (_) => const _OpeningItemLoadingOverlay(),
+    );
+    overlay.insert(loadingEntry!);
+    // Yield one frame so the loading indicator paints immediately before
+    // building and laying out the item details bottom sheet.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!context.mounted) {
+      removeLoadingOverlay();
+      return;
+    }
+  }
+
+  try {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _ItemDetailsSheet(
+        entry: entry,
+        categoryName: categoryName,
+        onFullyAppeared: removeLoadingOverlay,
+      ),
+    );
+  } finally {
+    removeLoadingOverlay();
+  }
+}
+
+class _OpeningItemLoadingOverlay extends StatelessWidget {
+  const _OpeningItemLoadingOverlay();
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Material(
+        color: Colors.black.withValues(alpha: 0.18),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFFFFFFFF),
+                  Color(0xFFFCFCFC),
+                  Color(0xFFF2F2F2),
+                ],
+                stops: [0.0, 0.55, 1.0],
+              ),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: Colors.black.withValues(alpha: 0.10),
+                width: 0.8,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x22000000),
+                  blurRadius: 18,
+                  offset: Offset(0, 6),
+                ),
+              ],
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: lumenBrandInk,
+                  ),
+                ),
+                SizedBox(width: 12),
+                Text(
+                  'Opening item…',
+                  style: TextStyle(
+                    color: lumenBrandInk,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _ItemDetailsSheet extends ConsumerStatefulWidget {
-  const _ItemDetailsSheet({required this.entry, this.categoryName});
+  const _ItemDetailsSheet({
+    required this.entry,
+    this.categoryName,
+    this.onFullyAppeared,
+  });
 
   final KdbxEntry entry;
   final String? categoryName;
+  final VoidCallback? onFullyAppeared;
 
   @override
   ConsumerState<_ItemDetailsSheet> createState() => _ItemDetailsSheetState();
@@ -75,6 +173,8 @@ class _ItemDetailsSheetState extends ConsumerState<_ItemDetailsSheet> {
   );
   final Set<String> _revealedFieldKeys = <String>{};
   late KdbxEntry _entry;
+  bool _notifiedAppeared = false;
+  Animation<double>? _routeAnimation;
 
   @override
   void initState() {
@@ -83,6 +183,7 @@ class _ItemDetailsSheetState extends ConsumerState<_ItemDetailsSheet> {
     _syncTotpTicker();
     _recordLastUsed();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final hide = ref
           .read(vaultSecuritySettingsProvider)
           .hidePasswordsByDefault;
@@ -93,7 +194,34 @@ class _ItemDetailsSheetState extends ConsumerState<_ItemDetailsSheet> {
             .map((f) => f.key);
         setState(() => _revealedFieldKeys.addAll(fields));
       }
+      _bindRouteAppearanceListener();
     });
+  }
+
+  void _bindRouteAppearanceListener() {
+    if (_notifiedAppeared) return;
+    final animation = ModalRoute.of(context)?.animation;
+    if (animation == null || animation.status == AnimationStatus.completed) {
+      _notifyFullyAppeared();
+      return;
+    }
+    _routeAnimation = animation;
+    animation.addStatusListener(_handleRouteAnimationStatus);
+  }
+
+  void _handleRouteAnimationStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed ||
+        status == AnimationStatus.dismissed) {
+      _notifyFullyAppeared();
+    }
+  }
+
+  void _notifyFullyAppeared() {
+    if (_notifiedAppeared) return;
+    _notifiedAppeared = true;
+    _routeAnimation?.removeStatusListener(_handleRouteAnimationStatus);
+    _routeAnimation = null;
+    widget.onFullyAppeared?.call();
   }
 
   void _syncTotpTicker() {
@@ -120,18 +248,29 @@ class _ItemDetailsSheetState extends ConsumerState<_ItemDetailsSheet> {
     if (uuid.isEmpty) {
       return;
     }
-    unawaited(() async {
-      try {
-        final repository = ref.read(kdbxRepositoryProvider);
-        if (!repository.hasOpenDatabase) {
+    // Defer until after the modal sheet slide-up animation completes so the
+    // tap-to-open transition renders immediately without competing with
+    // Riverpod list re-sorts on large vaults.
+    unawaited(
+      Future<void>.delayed(const Duration(milliseconds: 350), () async {
+        if (!mounted) {
           return;
         }
-        await repository.touchEntryLastUsedAt(uuid);
-        publishAndScheduleSave(ref, repository, immediate: false);
-      } catch (_) {
-        // Best-effort: never surface usage-tracking failures to the user.
-      }
-    }());
+        try {
+          final repository = ref.read(kdbxRepositoryProvider);
+          if (!repository.hasOpenDatabase) {
+            return;
+          }
+          await repository.touchEntryLastUsedAt(uuid);
+          if (!mounted) {
+            return;
+          }
+          publishAndScheduleSave(ref, repository, immediate: false);
+        } catch (_) {
+          // Best-effort: never surface usage-tracking failures to the user.
+        }
+      }),
+    );
   }
 
   KdbxEntry? _findEntryByUuid(KdbxDatabase database, String uuid) {
@@ -197,6 +336,7 @@ class _ItemDetailsSheetState extends ConsumerState<_ItemDetailsSheet> {
 
   @override
   void dispose() {
+    _notifyFullyAppeared();
     _ticker?.cancel();
     _totpTime.dispose();
     super.dispose();
@@ -311,11 +451,13 @@ class _ItemDetailsSheetState extends ConsumerState<_ItemDetailsSheet> {
                 Container(
                   padding: const EdgeInsets.fromLTRB(16, 10, 14, 12),
                   decoration: const BoxDecoration(
-                    color: _kDetailBg,
+                    gradient: lumenCardHeaderGradient,
                     borderRadius: BorderRadius.vertical(
                       top: Radius.circular(18),
                     ),
-                    border: Border(bottom: BorderSide(color: _kDetailBorder)),
+                    border: Border(
+                      bottom: BorderSide(color: Color(0xFFE0E0E0), width: 0.9),
+                    ),
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -578,28 +720,21 @@ class _UnifiedDetailsBox extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (var i = 0; i < sections.length; i++) ...[
-              Container(
+              LumenCardHeader(
                 padding: EdgeInsets.symmetric(
                   horizontal: 16,
-                  vertical: i == 0 ? 13 : 11,
+                  vertical: i == 0 ? 12 : 11,
                 ),
-                decoration: BoxDecoration(
-                  color: i == 0 ? _kDetailInk : _kDetailCardHeaderBg,
-                  border: i == 0
-                      ? null
-                      : const Border.symmetric(
-                          horizontal: BorderSide(
-                            color: _kDetailBorder,
-                            width: 1,
-                          ),
-                        ),
-                ),
+                showTopBorder: i > 0,
+                pattern: i == 0
+                    ? LumenCardHeaderPattern.prism
+                    : LumenCardHeaderPattern.mesh,
                 child: Row(
                   children: [
                     Icon(
                       sections[i].icon,
                       size: i == 0 ? 17 : 16,
-                      color: i == 0 ? Colors.white : _kDetailInk,
+                      color: lumenBrandInk,
                     ),
                     const SizedBox(width: 9),
                     Text(
@@ -607,7 +742,7 @@ class _UnifiedDetailsBox extends StatelessWidget {
                       style: TextStyle(
                         fontSize: i == 0 ? 14.5 : 13.5,
                         fontWeight: FontWeight.w700,
-                        color: i == 0 ? Colors.white : _kDetailInk,
+                        color: lumenBrandInk,
                         letterSpacing: 0.1,
                       ),
                     ),
@@ -832,38 +967,12 @@ class _HeaderCloseButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: 'Close',
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const CircleBorder(),
-          child: SizedBox(
-            width: 32,
-            height: 32,
-            child: Center(
-              child: Container(
-                width: 24,
-                height: 24,
-                decoration: const BoxDecoration(
-                  color: _kDetailInk,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.close_rounded,
-                  color: Colors.white,
-                  size: 14,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    return LumenBrandHeaderCircleButton(
+      tooltip: 'Close',
+      icon: Icons.close_rounded,
+      iconSize: 16,
+      size: 32,
+      onTap: onTap,
     );
   }
 }

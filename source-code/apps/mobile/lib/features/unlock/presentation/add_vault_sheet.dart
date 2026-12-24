@@ -15,6 +15,7 @@ import '../../../core/services/cloud_database_service.dart';
 import '../../../core/services/cloud_vault_cache.dart';
 
 import '../../../core/ui/app_snack_bar.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 import '../application/database_registry.dart';
 import 'cloud_browser_page.dart';
 import 'webdav_config_page.dart';
@@ -87,9 +88,9 @@ class _AddVaultSheetState extends ConsumerState<AddVaultSheet> {
           Container(
             padding: const EdgeInsets.fromLTRB(20, 10, 18, 14),
             decoration: const BoxDecoration(
-              color: _kBg,
+              gradient: lumenCardHeaderGradient,
               borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-              border: Border(bottom: BorderSide(color: _kBorder)),
+              border: Border(bottom: BorderSide(color: Color(0xFFE0E0E0), width: 0.9)),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -140,41 +141,12 @@ class _AddVaultSheetState extends ConsumerState<AddVaultSheet> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Semantics(
-                      button: true,
-                      label: 'Close',
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: _kInk,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.16),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Material(
-                          color: Colors.transparent,
-                          shape: const CircleBorder(),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: () => Navigator.of(context).pop(),
-                            customBorder: const CircleBorder(),
-                            splashColor: Colors.white.withValues(alpha: 0.18),
-                            child: const Center(
-                              child: Icon(
-                                Icons.close_rounded,
-                                color: Colors.white,
-                                size: 18,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                    LumenBrandHeaderCircleButton(
+                      tooltip: 'Close',
+                      icon: Icons.close_rounded,
+                      iconSize: 18,
+                      size: 34,
+                      onTap: () => Navigator.of(context).pop(),
                     ),
                   ],
                 ),
@@ -880,17 +852,10 @@ class _CreateDatabasePageState extends ConsumerState<CreateDatabasePage> {
 
     return Scaffold(
       backgroundColor: _kBg,
-      appBar: AppBar(
-        backgroundColor: _kInk,
-        foregroundColor: Colors.white,
-        title: Text(
-          _isCloud ? 'Create Cloud Database' : 'Create New Database',
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.close_rounded),
-          onPressed: _isCreating ? null : () => Navigator.of(context).pop(),
-        ),
+      appBar: LumenBrandAppBar(
+        title: _isCloud ? 'Create Cloud Database' : 'Create New Database',
+        showClose: true,
+        onLeadingPressed: _isCreating ? null : () => Navigator.of(context).pop(),
       ),
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -1170,30 +1135,13 @@ class _CreateDatabasePageState extends ConsumerState<CreateDatabasePage> {
                 ),
               ],
               const SizedBox(height: 20),
-              ElevatedButton(
+              LumenGlassButton.primary(
+                label: 'Create Database',
+                expanded: true,
+                height: 48,
+                borderRadius: 12,
+                isLoading: _isCreating,
                 onPressed: canSubmit ? _create : null,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _kInk,
-                  foregroundColor: Colors.white,
-                  disabledBackgroundColor: _kMuted,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  elevation: 0,
-                ),
-                child: _isCreating
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Text(
-                        'Create Database',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
               ),
               const SizedBox(height: 8),
               Center(
@@ -1714,9 +1662,8 @@ class _CloudBrowserPageState extends ConsumerState<_CloudBrowserPage> {
         ? accountEmail
         : 'Signed in';
 
-    return Container(
-      color: _kInk,
-      padding: EdgeInsets.fromLTRB(8, topInset + 4, 8, 12),
+    return LumenBrandHeaderContainer(
+      padding: EdgeInsets.fromLTRB(12, topInset + 8, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1724,11 +1671,14 @@ class _CloudBrowserPageState extends ConsumerState<_CloudBrowserPage> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               if (_breadcrumb.isNotEmpty) ...[
-                _HeaderActionButton(
-                  icon: Icons.arrow_back_rounded,
+                LumenBrandHeaderCircleButton(
+                  tooltip: 'Back',
+                  icon: Icons.arrow_back_ios_new_rounded,
+                  iconSize: 16,
+                  size: 36,
                   onTap: _navigateUp,
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 8),
               ],
               Expanded(
                 child: Row(
@@ -1737,8 +1687,9 @@ class _CloudBrowserPageState extends ConsumerState<_CloudBrowserPage> {
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.14),
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: lumenBrandBorder),
                       ),
                       padding: const EdgeInsets.all(6),
                       child: Image.asset(_brandAsset, fit: BoxFit.contain),
@@ -1755,7 +1706,7 @@ class _CloudBrowserPageState extends ConsumerState<_CloudBrowserPage> {
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.titleLarge
                                 ?.copyWith(
-                                  color: Colors.white,
+                                  color: lumenBrandInk,
                                   fontWeight: FontWeight.w700,
                                   fontSize: 18,
                                 ),
@@ -1764,8 +1715,8 @@ class _CloudBrowserPageState extends ConsumerState<_CloudBrowserPage> {
                             accountLine,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.62),
+                            style: const TextStyle(
+                              color: lumenBrandMuted,
                               fontSize: 12,
                               height: 1.25,
                             ),
@@ -1776,10 +1727,12 @@ class _CloudBrowserPageState extends ConsumerState<_CloudBrowserPage> {
                   ],
                 ),
               ),
-              _HeaderActionButton(
+              LumenBrandHeaderCircleButton(
+                tooltip: 'Refresh',
                 icon: Icons.refresh_rounded,
+                iconSize: 19,
+                size: 36,
                 onTap: _loading || _importing ? null : _loadEntries,
-                filled: true,
               ),
             ],
           ),
@@ -1857,7 +1810,10 @@ class _CloudBrowserPageState extends ConsumerState<_CloudBrowserPage> {
                 ),
               ),
               const SizedBox(height: 16),
-              FilledButton(onPressed: _loadEntries, child: const Text('Retry')),
+              LumenGlassButton.primary(
+                label: 'Retry',
+                onPressed: _loadEntries,
+              ),
             ],
           ),
         ),
@@ -1940,36 +1896,22 @@ class _CloudBrowserFooter extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: OutlinedButton(
+              child: LumenGlassButton.secondary(
+                label: 'Cancel',
+                expanded: true,
+                height: 46,
+                borderRadius: 11,
                 onPressed: cancelEnabled ? onCancel : null,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _kInk,
-                  side: const BorderSide(color: _kBorder),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: const Text('Cancel'),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: FilledButton(
+              child: LumenGlassButton.primary(
+                label: 'Select Vault',
+                expanded: true,
+                height: 46,
+                borderRadius: 11,
                 onPressed: canSelect ? onSelectVault : null,
-                style: FilledButton.styleFrom(
-                  backgroundColor: _kInk,
-                  disabledBackgroundColor: const Color(
-                    0xFF6B858D,
-                  ).withValues(alpha: 0.35),
-                  foregroundColor: Colors.white,
-                  disabledForegroundColor: Colors.white.withValues(alpha: 0.8),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: const Text('Select Vault'),
               ),
             ),
           ],
@@ -2039,15 +1981,15 @@ class _BreadcrumbChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: active
-              ? Colors.white.withValues(alpha: 0.14)
-              : Colors.white.withValues(alpha: 0.08),
+              ? Colors.black.withValues(alpha: 0.06)
+              : Colors.black.withValues(alpha: 0.03),
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+          border: Border.all(color: lumenBrandBorder),
         ),
         child: Text(
           label,
           style: TextStyle(
-            color: active ? Colors.white : const Color(0xFFD2E8ED),
+            color: active ? lumenBrandInk : lumenBrandMuted,
             fontSize: 11,
             fontWeight: active ? FontWeight.w700 : FontWeight.w500,
           ),
@@ -2108,6 +2050,7 @@ class _CloudSearchBar extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: lumenBrandBorder),
       ),
       child: Row(
         children: [
@@ -2380,12 +2323,8 @@ class _SheetSectionCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
+            LumenCardHeader(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: const BoxDecoration(
-                color: _kCardHeaderBg,
-                border: Border(bottom: BorderSide(color: _kBorder, width: 1)),
-              ),
               child: Row(
                 children: [
                   Icon(icon, size: 14, color: _kMuted),
@@ -2430,12 +2369,55 @@ class _PrimaryActionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(_kCardRadius);
+    final gradient = isPrimary
+        ? const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFFFFFFF),
+              Color(0xFFFCFCFC),
+              Color(0xFFF1F1F1),
+            ],
+            stops: [0.0, 0.52, 1.0],
+          )
+        : const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFF6F6F6),
+              Color(0xFFEFEFEF),
+              Color(0xFFE4E4E4),
+            ],
+            stops: [0.0, 0.52, 1.0],
+          );
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: isPrimary ? _kInk : Colors.white,
+        gradient: gradient,
         borderRadius: radius,
-        border: isPrimary ? null : Border.all(color: _kBorder),
-        boxShadow: _kCardShadows,
+        border: Border.all(
+          color: Colors.black.withValues(alpha: isPrimary ? 0.13 : 0.09),
+          width: 0.8,
+        ),
+        boxShadow: isPrimary
+            ? const <BoxShadow>[
+                BoxShadow(
+                  color: Color(0x18000000),
+                  blurRadius: 10,
+                  offset: Offset(0, 3),
+                ),
+                BoxShadow(
+                  color: Color(0x0E000000),
+                  blurRadius: 2,
+                  offset: Offset(0, 1),
+                ),
+              ]
+            : const <BoxShadow>[
+                BoxShadow(
+                  color: Color(0x0E000000),
+                  blurRadius: 5,
+                  offset: Offset(0, 1.5),
+                ),
+              ],
       ),
       child: Material(
         color: Colors.transparent,
@@ -2444,9 +2426,7 @@ class _PrimaryActionCard extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: radius,
-          splashColor: isPrimary
-              ? Colors.white.withValues(alpha: 0.14)
-              : _kInk.withValues(alpha: 0.06),
+          splashColor: Colors.black.withValues(alpha: 0.06),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -2459,9 +2439,10 @@ class _PrimaryActionCard extends StatelessWidget {
                       height: 34,
                       decoration: BoxDecoration(
                         color: isPrimary
-                            ? Colors.white.withValues(alpha: 0.16)
-                            : const Color(0xFFF3F6F8),
+                            ? Colors.black.withValues(alpha: 0.05)
+                            : Colors.white.withValues(alpha: 0.72),
                         borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: lumenBrandBorder),
                       ),
                       alignment: Alignment.center,
                       child: iconAsset != null
@@ -2469,16 +2450,14 @@ class _PrimaryActionCard extends StatelessWidget {
                           : Icon(
                               icon,
                               size: 20,
-                              color: isPrimary ? Colors.white : _kInk,
+                              color: _kInk,
                             ),
                     ),
                     const Spacer(),
-                    Icon(
+                    const Icon(
                       Icons.arrow_forward_rounded,
                       size: 16,
-                      color: isPrimary
-                          ? Colors.white.withValues(alpha: 0.7)
-                          : _kMuted,
+                      color: _kMuted,
                     ),
                   ],
                 ),
@@ -2487,10 +2466,10 @@ class _PrimaryActionCard extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: isPrimary ? Colors.white : _kInk,
+                    color: _kInk,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -2498,12 +2477,10 @@ class _PrimaryActionCard extends StatelessWidget {
                   subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w500,
-                    color: isPrimary
-                        ? Colors.white.withValues(alpha: 0.74)
-                        : _kMuted,
+                    color: _kMuted,
                   ),
                 ),
               ],
@@ -2752,9 +2729,9 @@ class _StorageTargetPickerSheet extends StatelessWidget {
           Container(
             padding: const EdgeInsets.fromLTRB(20, 10, 18, 14),
             decoration: const BoxDecoration(
-              color: _kBg,
+              gradient: lumenCardHeaderGradient,
               borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-              border: Border(bottom: BorderSide(color: _kBorder)),
+              border: Border(bottom: BorderSide(color: Color(0xFFE0E0E0), width: 0.9)),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,

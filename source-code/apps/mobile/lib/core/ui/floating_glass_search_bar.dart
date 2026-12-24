@@ -1,38 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
-
-const Color _glassInk = Color(0xFF111418);
-const Color _glassText = Color(0xFF111418);
-const Color _glassHint = Color(0x99888E96);
-const Color _glassSurface = Color(0x33FFFFFF);
-
-/// Shared bright-white "liquid glass" configuration.
-///
-/// This mirrors the settings used by the bottom navigation bar
-/// (`home_screen.dart` `_buildExpandedBar`) so the floating circular action
-/// buttons render with the same crisp white glass look instead of the dull
-/// gray fallback produced when no `settings` are supplied to [GlassButton].
-const LiquidGlassSettings _kWhiteGlassSettings = LiquidGlassSettings(
-  thickness: 38,
-  blur: 2.5,
-  chromaticAberration: 0.42,
-  lightIntensity: 0.30,
-  refractiveIndex: 1.59,
-  saturation: 1.18,
-  ambientStrength: 0.30,
-  lightAngle: 0.75 * math.pi,
-  glassColor: Color(0x33FFFFFF),
-  shadowElevation: 2.4,
-);
-
-/// Foreground ink colour used inside the floating glass surfaces
-/// (search field text, action icons, tray toggle).
-///
-/// Public so callers can construct matching icon colours for
-/// [FloatingGlassToolbarAction.icon].
-const Color kFloatingGlassToolbarInk = _glassInk;
 
 class FloatingGlassToolbarAction {
   const FloatingGlassToolbarAction({
@@ -50,126 +18,7 @@ class FloatingGlassToolbarAction {
   final bool closeTrayOnTap;
 }
 
-/// App-level glass surface backed by `liquid_glass_widgets`.
-class GlassSurface extends StatelessWidget {
-  const GlassSurface({
-    super.key,
-    required this.child,
-    required this.height,
-    this.borderRadius = 16,
-    this.width,
-    this.tint,
-    this.borderColor,
-    this.blurSigma = 20,
-    this.highlightOpacity = 0.28,
-    this.quality = GlassQuality.standard,
-    this.thickness = 28,
-    this.chromaticAberration = 0.08,
-    this.lightIntensity = 0.65,
-    this.saturation = 1.25,
-    this.ambientStrength = 1,
-    this.refractiveIndex = 1.59,
-    this.shadowOpacity = 0.16,
-    this.shadowBlurRadius = 18,
-    this.shadowSpreadRadius = -5,
-    this.useOwnLayer = true,
-  });
-
-  final Widget child;
-  final double height;
-  final double borderRadius;
-  final double? width;
-  final Color? tint;
-  final Color? borderColor;
-  final double blurSigma;
-  final double highlightOpacity;
-  final GlassQuality quality;
-  final double thickness;
-  final double chromaticAberration;
-  final double lightIntensity;
-  final double saturation;
-  final double ambientStrength;
-  final double refractiveIndex;
-  final double shadowOpacity;
-  final double shadowBlurRadius;
-  final double shadowSpreadRadius;
-  final bool useOwnLayer;
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(borderRadius);
-    final glassTint = tint ?? Colors.white.withValues(alpha: 0.24);
-    final glassBlur = blurSigma.clamp(2, 14).toDouble();
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: shadowOpacity),
-            blurRadius: shadowBlurRadius,
-            spreadRadius: shadowSpreadRadius,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        clipBehavior: Clip.antiAlias,
-        child: GlassContainer(
-          height: height,
-          width: width,
-          clipBehavior: Clip.antiAlias,
-          quality: quality,
-          shape: LiquidRoundedSuperellipse(borderRadius: borderRadius),
-          settings: LiquidGlassSettings(
-            blur: glassBlur,
-            thickness: thickness,
-            glassColor: glassTint,
-            chromaticAberration: chromaticAberration,
-            lightIntensity: lightIntensity,
-            saturation: saturation,
-            ambientStrength: ambientStrength,
-            refractiveIndex: refractiveIndex,
-            lightAngle: 0.75 * math.pi,
-          ),
-          useOwnLayer: useOwnLayer,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: radius,
-                    border: Border.all(
-                      color: borderColor ?? _glassInk.withValues(alpha: 0.16),
-                      width: 1,
-                    ),
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.white.withValues(alpha: highlightOpacity),
-                        Colors.white.withValues(
-                          alpha: (highlightOpacity * 0.07)
-                              .clamp(0.0, 1.0)
-                              .toDouble(),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Material(color: Colors.transparent, child: child),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Floating liquid-glass search/add controls.
+/// Floating search/add controls.
 ///
 /// It starts as a single compact action button. Tapping it reveals Search and
 /// Add controls, and tapping Search expands the search field leftward.
@@ -186,11 +35,10 @@ class FloatingGlassSearchToolbar extends StatefulWidget {
     this.addKey,
     this.isLoading = false,
     this.addSemanticLabel = 'Add',
-    this.height = 56,
+    this.height = 42,
     this.circleDiameter,
     this.initiallyExpanded = false,
     this.forceActionButtonsVisible = false,
-    this.useGlassEffect = true,
     this.showTrayToggle = true,
   });
 
@@ -210,7 +58,6 @@ class FloatingGlassSearchToolbar extends StatefulWidget {
   final double? circleDiameter;
   final bool initiallyExpanded;
   final bool forceActionButtonsVisible;
-  final bool useGlassEffect;
   final bool showTrayToggle;
 
   @override
@@ -359,8 +206,8 @@ class _FloatingGlassSearchToolbarState
               (_gap * (showSearchField || !widget.showTrayToggle ? 1 : 3)),
         );
 
-        final iconColor = widget.useGlassEffect ? _glassInk : Colors.white;
-        final compact = !widget.useGlassEffect && widget.circleDiameter != null;
+        const iconColor = Color(0xFF0A3B48);
+        final compact = widget.circleDiameter != null || widget.height <= 44;
         final buttonGap = widget.circleDiameter == null
             ? _gap
             : math.max(0.0, _gap - (widget.height - widget.circleDiameter!));
@@ -378,6 +225,10 @@ class _FloatingGlassSearchToolbarState
                 child: IgnorePointer(
                   ignoring: !showSearchField,
                   child: ClipRect(
+                    clipper: _SearchFieldShadowClipper(
+                      fullWidth: fieldWidth,
+                      shadowBleed: 18,
+                    ),
                     child: OverflowBox(
                       alignment: Alignment.centerRight,
                       minWidth: fieldWidth,
@@ -432,7 +283,7 @@ class _FloatingGlassSearchToolbarState
                               )
                             : Icon(
                                 Icons.search_rounded,
-                                size: compact ? 18 : 25,
+                                size: compact ? 19 : 25,
                                 color: iconColor,
                               ),
                         onTap: _handleSearchTap,
@@ -444,7 +295,7 @@ class _FloatingGlassSearchToolbarState
                       semanticLabel: widget.addSemanticLabel,
                       icon: Icon(
                         Icons.add_rounded,
-                        size: compact ? 20 : 30,
+                        size: compact ? 22 : 30,
                         color: iconColor,
                       ),
                       onTap: widget.onAdd,
@@ -509,12 +360,10 @@ class _FloatingGlassSearchToolbarState
 
   Widget _buildSearchField(BuildContext context) {
     final hasText = widget.controller.text.trim().isNotEmpty;
-    final foregroundColor = widget.useGlassEffect ? _glassInk : Colors.white;
-    final hintColor = widget.useGlassEffect
-        ? _glassHint
-        : Colors.white.withValues(alpha: 0.65);
+    const foregroundColor = Color(0xFF0A3B48);
+    const hintColor = Color(0xFF6B858D);
     final fieldContent = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
           Expanded(
@@ -525,16 +374,16 @@ class _FloatingGlassSearchToolbarState
               readOnly: widget.isLoading,
               showCursor: !widget.isLoading,
               cursorColor: foregroundColor,
-              style: TextStyle(
-                color: widget.useGlassEffect ? _glassText : Colors.white,
-                fontSize: 14,
+              style: const TextStyle(
+                color: foregroundColor,
+                fontSize: 13.5,
                 fontWeight: FontWeight.w600,
               ),
               decoration: InputDecoration(
                 hintText: widget.hintText,
-                hintStyle: TextStyle(
+                hintStyle: const TextStyle(
                   color: hintColor,
-                  fontSize: 14,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w500,
                 ),
                 border: InputBorder.none,
@@ -545,9 +394,9 @@ class _FloatingGlassSearchToolbarState
           ),
           if (widget.isLoading) ...[
             const SizedBox(width: 8),
-            SizedBox(
-              width: 16,
-              height: 16,
+            const SizedBox(
+              width: 15,
+              height: 15,
               child: CircularProgressIndicator(
                 strokeWidth: 1.8,
                 valueColor: AlwaysStoppedAnimation<Color>(foregroundColor),
@@ -561,9 +410,9 @@ class _FloatingGlassSearchToolbarState
               child: InkWell(
                 borderRadius: BorderRadius.circular(999),
                 onTap: _clearSearch,
-                child: Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: Icon(Icons.close_rounded, size: 18, color: hintColor),
+                child: const Padding(
+                  padding: EdgeInsets.all(2),
+                  child: Icon(Icons.close_rounded, size: 17, color: hintColor),
                 ),
               ),
             ),
@@ -572,50 +421,120 @@ class _FloatingGlassSearchToolbarState
       ),
     );
 
-    if (!widget.useGlassEffect) {
-      final radius = BorderRadius.circular(widget.height / 2);
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          color: const Color(0xFF0A3B48),
-          borderRadius: radius,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.20),
-              blurRadius: 14,
-              offset: const Offset(0, 4),
+    final radius = BorderRadius.circular(widget.height / 2);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFFFFFFFF),
+            Color(0xFFFCFCFC),
+            Color(0xFFF1F1F1),
+          ],
+          stops: [0.0, 0.52, 1.0],
+        ),
+        borderRadius: radius,
+        border: Border.all(
+          color: Colors.black.withValues(alpha: 0.13),
+          width: 0.8,
+        ),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x1E000000),
+            blurRadius: 10,
+            offset: Offset(0, 3),
+          ),
+          BoxShadow(
+            color: Color(0x10000000),
+            blurRadius: 2,
+            offset: Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          height: widget.height,
+          child: Center(child: fieldContent),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGlassCircleSurface(double size) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFFFFFFFF),
+            Color(0xFFFCFCFC),
+            Color(0xFFF1F1F1),
+          ],
+          stops: [0.0, 0.52, 1.0],
+        ),
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: Colors.black.withValues(alpha: 0.13),
+          width: 0.8,
+        ),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x20000000),
+            blurRadius: 9,
+            offset: Offset(0, 3),
+          ),
+          BoxShadow(
+            color: Color(0x10000000),
+            blurRadius: 2,
+            offset: Offset(0, 1),
+          ),
+        ],
+      ),
+      child: ClipOval(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Subtle top glass reflection
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.white.withValues(alpha: 0.80),
+                    Colors.white.withValues(alpha: 0.25),
+                    Colors.white.withValues(alpha: 0.0),
+                    Colors.white.withValues(alpha: 0.0),
+                  ],
+                  stops: const [0.0, 0.48, 0.50, 1.0],
+                ),
+              ),
+            ),
+            // Delicate diagonal mirror glint
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: const Alignment(-0.85, -1.0),
+                  end: const Alignment(0.85, 1.0),
+                  colors: [
+                    Colors.white.withValues(alpha: 0.0),
+                    Colors.white.withValues(alpha: 0.55),
+                    Colors.white.withValues(alpha: 0.0),
+                  ],
+                  stops: const [0.22, 0.44, 0.66],
+                ),
+              ),
             ),
           ],
         ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: radius,
-          clipBehavior: Clip.antiAlias,
-          child: SizedBox(
-            height: widget.height,
-            child: Center(child: fieldContent),
-          ),
-        ),
-      );
-    }
-
-    return GlassSurface(
-      height: widget.height,
-      borderRadius: widget.height / 2,
-      tint: _glassSurface,
-      borderColor: Colors.black.withValues(alpha: 0.06),
-      blurSigma: 2.5,
-      highlightOpacity: 0.045,
-      quality: GlassQuality.premium,
-      thickness: 38,
-      chromaticAberration: 0.42,
-      lightIntensity: 0.30,
-      saturation: 1.2,
-      ambientStrength: 0.30,
-      shadowOpacity: 0.18,
-      shadowBlurRadius: 20,
-      shadowSpreadRadius: -5,
-      useOwnLayer: true,
-      child: fieldContent,
+      ),
     );
   }
 
@@ -625,118 +544,99 @@ class _FloatingGlassSearchToolbarState
     required Widget icon,
     required VoidCallback? onTap,
   }) {
-    if (!widget.useGlassEffect) {
-      final diameter = widget.circleDiameter;
-      if (diameter != null) {
-        return Semantics(
-          key: key,
-          container: true,
-          button: true,
-          enabled: onTap != null,
-          label: semanticLabel,
-          child: SizedBox.square(
-            dimension: widget.height,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Center(
-                  child: DecoratedBox(
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF0A3B48),
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Color(0x260A3B48),
-                          blurRadius: 10,
-                          offset: Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: SizedBox.square(dimension: diameter),
-                  ),
-                ),
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    splashColor: Colors.white.withValues(alpha: 0.18),
-                    onTap: onTap,
-                    child: Center(child: icon),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      }
-      final button = Semantics(
+    final diameter = widget.circleDiameter;
+    if (diameter != null) {
+      return Semantics(
+        key: key,
+        container: true,
         button: true,
         enabled: onTap != null,
         label: semanticLabel,
-        child: Container(
-          width: widget.height,
-          height: widget.height,
-          decoration: BoxDecoration(
-            color: const Color(0xFF0A3B48),
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.20),
-                blurRadius: 14,
-                offset: const Offset(0, 4),
+        child: SizedBox.square(
+          dimension: widget.height,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Center(child: _buildGlassCircleSurface(diameter)),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  splashColor: Colors.black.withValues(alpha: 0.08),
+                  highlightColor: Colors.black.withValues(alpha: 0.04),
+                  onTap: onTap,
+                  child: Center(
+                    child: IconTheme.merge(
+                      data: const IconThemeData(color: Color(0xFF0A3B48)),
+                      child: icon,
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
-          child: Material(
-            color: Colors.transparent,
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              splashColor: Colors.white.withValues(alpha: 0.18),
-              highlightColor: Colors.white.withValues(alpha: 0.10),
-              onTap: onTap,
-              child: Center(
-                child: IconTheme.merge(
-                  data: const IconThemeData(color: Colors.white),
-                  child: icon,
+        ),
+      );
+    }
+    final button = Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: semanticLabel,
+      child: SizedBox.square(
+        dimension: widget.height,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _buildGlassCircleSurface(widget.height),
+            Material(
+              color: Colors.transparent,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                splashColor: Colors.black.withValues(alpha: 0.08),
+                highlightColor: Colors.black.withValues(alpha: 0.04),
+                onTap: onTap,
+                child: Center(
+                  child: IconTheme.merge(
+                    data: const IconThemeData(color: Color(0xFF0A3B48)),
+                    child: icon,
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
         ),
-      );
-
-      return key != null ? KeyedSubtree(key: key, child: button) : button;
-    }
-
-    // Renders through the package's own [GlassButton]. It is given an explicit
-    // white-glass [LiquidGlassSettings] (see [_kWhiteGlassSettings]) so it
-    // matches the bottom navigation bar. Without this, GlassButton falls back
-    // to DefaultButtonSettings, which renders a dull gray surface rather than
-    // the intended bright "liquid glass" look. `useOwnLayer` is required for
-    // premium quality on a standalone button (the package asserts this) and
-    // also self-sizes the button via an internal SizedBox, so it never
-    // overflows inside the toolbar's min-width Row.
-    //
-    // The drop shadow that lifts the button off the list content comes from
-    // the package's own `shadowElevation`, which is inverse-clipped to draw
-    // only *outside* the glass boundary. A manual BoxShadow behind the button
-    // must NOT be used: the glass is translucent, so an external shadow bleeds
-    // through it and pools as a gray/black smudge inside the circle.
-    final button = GlassButton.custom(
-      onTap: onTap ?? () {},
-      enabled: onTap != null,
-      label: semanticLabel,
-      width: widget.height,
-      height: widget.height,
-      shape: const LiquidOval(),
-      settings: _kWhiteGlassSettings,
-      useOwnLayer: true,
-      quality: GlassQuality.premium,
-      child: icon,
+      ),
     );
 
     return key != null ? KeyedSubtree(key: key, child: button) : button;
   }
+}
+
+class _SearchFieldShadowClipper extends CustomClipper<Rect> {
+  const _SearchFieldShadowClipper({
+    required this.fullWidth,
+    required this.shadowBleed,
+  });
+
+  final double fullWidth;
+  final double shadowBleed;
+
+  @override
+  Rect getClip(Size size) {
+    if (size.width <= 0.5) return Rect.zero;
+    final expanded = size.width >= fullWidth - 1.0;
+    return Rect.fromLTRB(
+      expanded ? -shadowBleed : 0,
+      -shadowBleed,
+      expanded ? size.width + shadowBleed : size.width,
+      size.height + shadowBleed,
+    );
+  }
+
+  @override
+  bool shouldReclip(covariant _SearchFieldShadowClipper oldClipper) =>
+      oldClipper.fullWidth != fullWidth ||
+      oldClipper.shadowBleed != shadowBleed;
 }

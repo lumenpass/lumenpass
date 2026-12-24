@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/cloud_database_service.dart';
 import '../../../core/services/sftp_service.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 
 const _kInk = Color(0xFF0A3B48);
 const _kBg = Color(0xFFF4F9FA);
@@ -234,16 +235,7 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _kBg,
-      appBar: AppBar(
-        backgroundColor: _kInk,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        centerTitle: true,
-        title: const Text(
-          'Connect to SFTP',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
-        ),
-      ),
+      appBar: const LumenBrandAppBar(title: 'Connect to SFTP'),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
@@ -326,13 +318,14 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: _kInk,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: <BoxShadow>[
+        gradient: lumenCardHeaderGradient,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: lumenBrandBorder),
+        boxShadow: const <BoxShadow>[
           BoxShadow(
-            color: _kInk.withValues(alpha: 0.18),
-            blurRadius: 18,
-            offset: const Offset(0, 10),
+            color: Color(0x0E000000),
+            blurRadius: 12,
+            offset: Offset(0, 4),
           ),
         ],
       ),
@@ -342,12 +335,15 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: lumenBrandBorder),
             ),
-            child: const Icon(Icons.terminal_rounded,
-                color: Colors.white, size: 23),
+            child: const Icon(
+              Icons.terminal_rounded,
+              color: lumenBrandInk,
+              size: 22,
+            ),
           ),
           const SizedBox(width: 12),
           const Expanded(
@@ -357,16 +353,19 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
                 Text(
                   'Secure file transfer',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: lumenBrandInk,
                     fontSize: 15,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                SizedBox(height: 4),
+                SizedBox(height: 3),
                 Text(
                   'Add your server, authenticate, then pick a vault folder.',
-                  style:
-                      TextStyle(color: _kHeroSub, fontSize: 12, height: 1.35),
+                  style: TextStyle(
+                    color: lumenBrandMuted,
+                    fontSize: 12,
+                    height: 1.35,
+                  ),
                 ),
               ],
             ),
@@ -423,49 +422,26 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
     return Row(
       children: <Widget>[
         Expanded(
-          child: OutlinedButton.icon(
+          child: LumenGlassButton.secondary(
+            label: 'Test',
+            icon: Icons.wifi_tethering_rounded,
+            expanded: true,
+            height: 46,
+            isLoading: _busy,
             onPressed: _busy ? null : _test,
-            icon: _busy
-                ? const SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.wifi_tethering_rounded, size: 18),
-            label: const Text('Test'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: _kInk,
-              side: BorderSide(color: _kBorder),
-              padding: const EdgeInsets.symmetric(vertical: 15),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
           ),
         ),
         const SizedBox(width: 10),
         Expanded(
-          child: FilledButton.icon(
-            onPressed:
-                (_busy || !_connectionVerified || !_hasPath) ? null : _connect,
-            icon: _busy
-                ? const SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.check_rounded, size: 18),
-            label: const Text('Connect'),
-            style: FilledButton.styleFrom(
-              backgroundColor: _kInk,
-              disabledBackgroundColor: _kMuted.withValues(alpha: 0.35),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 15),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
+          child: LumenGlassButton.primary(
+            label: 'Connect',
+            icon: Icons.check_rounded,
+            expanded: true,
+            height: 46,
+            isLoading: _busy,
+            onPressed: (_busy || !_connectionVerified || !_hasPath)
+                ? null
+                : _connect,
           ),
         ),
       ],
@@ -1121,27 +1097,18 @@ class _SftpFolderBrowserPageState extends State<_SftpFolderBrowserPage> {
     final folders = _folders ?? const <CloudFolder>[];
     return Scaffold(
       backgroundColor: _kBg,
-      appBar: AppBar(
-        backgroundColor: _kInk,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        leading: _breadcrumb.isEmpty
+      appBar: LumenBrandAppBar(
+        title: _breadcrumb.isEmpty ? 'Select Folder' : _breadcrumb.last.name,
+        onLeadingPressed: _breadcrumb.isEmpty
             ? null
-            : IconButton(
-                icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: _loading ? null : _navigateUp,
-              ),
-        title: Text(
-          _breadcrumb.isEmpty ? 'Select Folder' : _breadcrumb.last.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
-        ),
+            : (_loading ? null : _navigateUp),
         actions: <Widget>[
-          IconButton(
-            icon: const Icon(Icons.create_new_folder_outlined),
+          LumenBrandHeaderCircleButton(
             tooltip: 'New folder',
-            onPressed: (_loading || _creating) ? null : _createFolder,
+            icon: Icons.create_new_folder_outlined,
+            iconSize: 19,
+            size: 36,
+            onTap: (_loading || _creating) ? null : _createFolder,
           ),
         ],
       ),
@@ -1186,8 +1153,8 @@ class _SftpFolderBrowserPageState extends State<_SftpFolderBrowserPage> {
   Widget _buildBreadcrumb() {
     return Container(
       width: double.infinity,
-      color: _kInk,
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+      decoration: lumenCardHeaderDecoration,
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
@@ -1197,17 +1164,19 @@ class _SftpFolderBrowserPageState extends State<_SftpFolderBrowserPage> {
                 setState(() => _breadcrumb.clear());
                 _load();
               },
-              child: Text('Root',
-                  style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.82),
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12)),
+              child: const Text(
+                'Root',
+                style: TextStyle(
+                  color: lumenBrandMuted,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                ),
+              ),
             ),
             for (int i = 0; i < _breadcrumb.length; i++) ...<Widget>[
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 6),
-                child:
-                    Icon(Icons.chevron_right, size: 14, color: Colors.white54),
+                child: Icon(Icons.chevron_right, size: 14, color: lumenBrandMuted),
               ),
               GestureDetector(
                 onTap: () {
@@ -1219,8 +1188,8 @@ class _SftpFolderBrowserPageState extends State<_SftpFolderBrowserPage> {
                   _breadcrumb[i].name,
                   style: TextStyle(
                     color: i == _breadcrumb.length - 1
-                        ? Colors.white
-                        : Colors.white.withValues(alpha: 0.82),
+                        ? lumenBrandInk
+                        : lumenBrandMuted,
                     fontWeight: i == _breadcrumb.length - 1
                         ? FontWeight.w700
                         : FontWeight.w600,
@@ -1294,35 +1263,22 @@ class _SftpFolderBrowserPageState extends State<_SftpFolderBrowserPage> {
         child: Row(
           children: <Widget>[
             Expanded(
-              child: OutlinedButton(
+              child: LumenGlassButton.secondary(
+                label: 'Cancel',
+                expanded: true,
+                height: 46,
                 onPressed: () => Navigator.of(context).pop(),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _kInk,
-                  side: BorderSide(color: _kBorder),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: const Text('Cancel'),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: FilledButton(
+              child: LumenGlassButton.primary(
+                label: 'Select This Folder',
+                expanded: true,
+                height: 46,
                 onPressed: _loading
                     ? null
                     : () => Navigator.of(context).pop(_currentPath),
-                style: FilledButton.styleFrom(
-                  backgroundColor: _kInk,
-                  disabledBackgroundColor: _kMuted.withValues(alpha: 0.35),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: const Text('Select This Folder'),
               ),
             ),
           ],

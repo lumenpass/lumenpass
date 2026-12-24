@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'lumen_brand_chrome.dart';
+
 enum SnackBarVariant { success, error, info }
 
 abstract final class AppSnackBar {
@@ -17,6 +19,7 @@ abstract final class AppSnackBar {
     String message, {
     SnackBarVariant variant = SnackBarVariant.info,
     Duration duration = _defaultDuration,
+    Duration delay = _defaultDelay,
     IconData? icon,
     Color? backgroundColor,
     VoidCallback? onTap,
@@ -31,6 +34,7 @@ abstract final class AppSnackBar {
       message,
       variant: variant,
       duration: duration,
+      delay: delay,
       icon: icon,
       backgroundColor: backgroundColor,
       onTap: onTap,
@@ -42,6 +46,7 @@ abstract final class AppSnackBar {
     String message, {
     SnackBarVariant variant = SnackBarVariant.info,
     Duration duration = _defaultDuration,
+    Duration delay = _defaultDelay,
     IconData? icon,
     Color? backgroundColor,
     VoidCallback? onTap,
@@ -99,6 +104,8 @@ abstract final class AppSnackBar {
             child: _ToastBanner(
               message: message,
               backgroundColor: style.backgroundColor,
+              iconBackgroundColor: style.iconBackgroundColor,
+              borderColor: style.borderColor,
               accentColor: style.accentColor,
               icon: style.icon,
               onDismiss: dismiss,
@@ -114,13 +121,21 @@ abstract final class AppSnackBar {
       ),
     );
 
-    _pendingShowTimer = Timer(_defaultDelay, () {
-      _pendingShowTimer = null;
+    void insertNow() {
       if (!overlay.mounted) return;
       overlay.insert(entry);
       _activeEntry = entry;
       _activeTimer = Timer(duration, dismiss);
-    });
+    }
+
+    if (delay <= Duration.zero) {
+      insertNow();
+    } else {
+      _pendingShowTimer = Timer(delay, () {
+        _pendingShowTimer = null;
+        insertNow();
+      });
+    }
   }
 
   static void dismissCurrent() {
@@ -138,24 +153,29 @@ abstract final class AppSnackBar {
     Color? backgroundColor,
   }) {
     final defaults = switch (variant) {
-      SnackBarVariant.success => _ToastStyle(
-        backgroundColor: const Color(0xFF15803D),
-        accentColor: const Color(0xFF15803D),
+      SnackBarVariant.success => const _ToastStyle(
+        iconBackgroundColor: Color(0xFFECFDF3),
+        borderColor: Color(0xFFBBF7D0),
+        accentColor: Color(0xFF15803D),
         icon: Icons.check_circle_rounded,
       ),
-      SnackBarVariant.error => _ToastStyle(
-        backgroundColor: const Color(0xFFC43B32),
-        accentColor: const Color(0xFFC43B32),
+      SnackBarVariant.error => const _ToastStyle(
+        iconBackgroundColor: Color(0xFFFEF2F2),
+        borderColor: Color(0xFFFECACA),
+        accentColor: Color(0xFFB91C1C),
         icon: Icons.error_rounded,
       ),
-      SnackBarVariant.info => _ToastStyle(
-        backgroundColor: const Color(0xFF1C2A32),
-        accentColor: const Color(0xFF1C2A32),
+      SnackBarVariant.info => const _ToastStyle(
+        iconBackgroundColor: Color(0xFFFFF3E6),
+        borderColor: Color(0xFFFED7AA),
+        accentColor: Color(0xFFEA580C),
         icon: Icons.info_rounded,
       ),
     };
     return _ToastStyle(
-      backgroundColor: backgroundColor ?? defaults.backgroundColor,
+      backgroundColor: backgroundColor,
+      iconBackgroundColor: defaults.iconBackgroundColor,
+      borderColor: defaults.borderColor,
       accentColor: backgroundColor ?? defaults.accentColor,
       icon: icon ?? defaults.icon,
     );
@@ -200,12 +220,16 @@ abstract final class AppSnackBar {
 
 class _ToastStyle {
   const _ToastStyle({
-    required this.backgroundColor,
+    this.backgroundColor,
+    required this.iconBackgroundColor,
+    required this.borderColor,
     required this.accentColor,
     required this.icon,
   });
 
-  final Color backgroundColor;
+  final Color? backgroundColor;
+  final Color iconBackgroundColor;
+  final Color borderColor;
   final Color accentColor;
   final IconData icon;
 }
@@ -272,7 +296,9 @@ class _ToastEntranceState extends State<_ToastEntrance>
 class _ToastBanner extends StatelessWidget {
   const _ToastBanner({
     required this.message,
-    required this.backgroundColor,
+    this.backgroundColor,
+    required this.iconBackgroundColor,
+    required this.borderColor,
     required this.accentColor,
     required this.icon,
     required this.onDismiss,
@@ -280,7 +306,9 @@ class _ToastBanner extends StatelessWidget {
   });
 
   final String message;
-  final Color backgroundColor;
+  final Color? backgroundColor;
+  final Color iconBackgroundColor;
+  final Color borderColor;
   final Color accentColor;
   final IconData icon;
   final VoidCallback onDismiss;
@@ -288,14 +316,19 @@ class _ToastBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final useCustomDarkBg = backgroundColor != null;
+    final textColor = useCustomDarkBg ? Colors.white : lumenBrandInk;
+    final closeColor = useCustomDarkBg ? Colors.white : lumenBrandMuted;
+    final radius = BorderRadius.circular(22);
+
     final body = Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
           width: 26,
           height: 26,
-          decoration: const BoxDecoration(
-            color: Colors.white,
+          decoration: BoxDecoration(
+            color: useCustomDarkBg ? Colors.white : iconBackgroundColor,
             shape: BoxShape.circle,
           ),
           alignment: Alignment.center,
@@ -305,11 +338,11 @@ class _ToastBanner extends StatelessWidget {
         Expanded(
           child: Text(
             message,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: textColor,
               fontSize: 12.5,
               fontWeight: FontWeight.w600,
-              height: 1.2,
+              height: 1.25,
             ),
           ),
         ),
@@ -318,37 +351,72 @@ class _ToastBanner extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x2E000000),
-            blurRadius: 16,
-            offset: Offset(0, 6),
-          ),
-        ],
+        color: useCustomDarkBg ? backgroundColor : null,
+        gradient: useCustomDarkBg ? null : lumenBrandSurfaceGradient,
+        borderRadius: radius,
+        border: useCustomDarkBg
+            ? null
+            : Border.all(color: borderColor, width: 0.9),
+        boxShadow: useCustomDarkBg
+            ? const [
+                BoxShadow(
+                  color: Color(0x2E000000),
+                  blurRadius: 16,
+                  offset: Offset(0, 6),
+                ),
+              ]
+            : lumenBrandFooterShadows,
       ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Stack(
           children: [
-            Expanded(
-              child: onTap == null
-                  ? body
-                  : GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: onTap,
-                      child: body,
+            if (!useCustomDarkBg)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.white.withValues(alpha: 0.72),
+                          Colors.white.withValues(alpha: 0.0),
+                        ],
+                        stops: const [0.0, 0.52],
+                      ),
                     ),
-            ),
-            const SizedBox(width: 6),
-            InkWell(
-              onTap: onDismiss,
-              borderRadius: BorderRadius.circular(12),
-              child: const Padding(
-                padding: EdgeInsets.all(3),
-                child: Icon(Icons.close_rounded, color: Colors.white, size: 16),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: onTap == null
+                        ? body
+                        : GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onTap,
+                            child: body,
+                          ),
+                  ),
+                  const SizedBox(width: 6),
+                  InkWell(
+                    onTap: onDismiss,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.all(3),
+                      child: Icon(
+                        Icons.close_rounded,
+                        color: closeColor,
+                        size: 16,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

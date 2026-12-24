@@ -9,6 +9,7 @@ import '../../../core/services/app_runtime_info.dart';
 import '../../../core/services/vault_auto_sync_controller.dart';
 import '../../../core/ui/app_snack_bar.dart';
 import '../../../core/ui/app_svg_icons.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 import 'vault_settings_modal.dart';
 
 const Color _kInk = Color(0xFF0A3B48);
@@ -157,7 +158,15 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                 trailing: const Icon(Icons.open_in_new_rounded, size: 18),
               ),
               _ProfileRow(
-                icon: const _ProfileAssetIcon('app_info'),
+                icon: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: Image.asset(
+                    'assets/images/lumenpass-dark.png',
+                    width: 24,
+                    height: 24,
+                    fit: BoxFit.cover,
+                  ),
+                ),
                 title: _kAppName,
                 subtitle:
                     'Version $version ($build)\n© ${DateTime.now().year} $_kAppName',
@@ -244,15 +253,19 @@ class _ProfileSection extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              color: _kInk,
+            LumenCardHeader(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+              pattern: switch (title) {
+                'Help & About' => LumenCardHeaderPattern.mesh,
+                'Open Source' => LumenCardHeaderPattern.rings,
+                _ => LumenCardHeaderPattern.prism,
+              },
               child: Semantics(
                 header: true,
                 child: Text(
                   title,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: Colors.white,
+                    color: lumenBrandInk,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -284,8 +297,8 @@ class _ProfileAssetIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     return SvgPicture.asset(
       'assets/icons/$filename.svg',
-      width: 20,
-      height: 20,
+      width: 22,
+      height: 22,
       excludeFromSemantics: true,
     );
   }

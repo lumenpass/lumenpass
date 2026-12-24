@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_tabler_icons/flutter_tabler_icons.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
 import 'package:path/path.dart' as p;
@@ -15,7 +17,9 @@ import '../../../core/services/cloud_database_service.dart';
 import '../../../core/ui/app_snack_bar.dart';
 import '../../../core/ui/app_svg_icons.dart';
 import '../../../core/ui/floating_glass_search_bar.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 import '../../../core/ui/lumenpass_wordmark.dart';
+import '../../../core/ui/platform_svg_icons.dart';
 import '../../../l10n/app_localizations.dart';
 
 // TODO: Re-enable when cloud services modal is stable.
@@ -37,7 +41,6 @@ const _pickerMuted = Color(0xFF6B858D);
 const _pickerCardBorder = Color(0xFFE3EAF0);
 const _defaultBadgeBg = Color(0xFFEEF3FF);
 const _defaultBadgeFg = Color(0xFF4B6CFF);
-const _pickerFloatingHeaderTopInset = 10.0;
 const _pickerCardRadius = 12.0;
 const _pickerCardHeaderBg = _pickerInk;
 const _pickerCardShadows = <BoxShadow>[
@@ -45,6 +48,9 @@ const _pickerCardShadows = <BoxShadow>[
   BoxShadow(color: Color(0x08000000), blurRadius: 4, offset: Offset(0, 1)),
 ];
 const _githubRepoUrl = 'https://github.com/lumenpass/lumenpass';
+const _termsUrl = 'https://lumenpass.app/terms';
+const _privacyUrl = 'https://lumenpass.app/policy';
+const _websiteUrl = 'https://www.lumenpass.app';
 
 enum _VaultStorageFilter { all, local, cloud }
 
@@ -61,6 +67,9 @@ class VaultPickerScreen extends ConsumerStatefulWidget {
 
 class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
   static const _manualWalkthroughStartIndex = 0;
+  static const _manualWalkthroughTapTarget = 5;
+  static const _manualWalkthroughHintThreshold = 3;
+  static const _manualWalkthroughTapWindow = Duration(milliseconds: 2500);
 
   final _searchController = TextEditingController();
   final _headerKey = GlobalKey();
@@ -72,6 +81,8 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
   AppRuntimeInfo? _runtimeInfo;
   bool _manualWalkthroughActive = false;
   int? _manualWalkthroughIndex;
+  int _logoTapCount = 0;
+  DateTime? _lastLogoTapAt;
   final Map<String, DatabaseConnectionHealth> _databaseHealth =
       <String, DatabaseConnectionHealth>{};
   String? _databaseHealthSignature;
@@ -113,14 +124,14 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
         key: _headerKey,
         title: 'Your vaults',
         message: 'Manage encrypted vaults stored locally or in the cloud.',
-        borderRadius: 18,
+        borderRadius: 24,
       ),
       SpotlightWalkthroughStep(
         key: _searchKey,
         title: 'Search vaults',
         message:
             'Type a vault name, provider, or file name to find it quickly.',
-        borderRadius: 18,
+        borderRadius: 999,
       ),
       if (hasVaults)
         SpotlightWalkthroughStep(
@@ -128,7 +139,7 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
           title: 'Manage vaults',
           message:
               'Open a vault or use the menu to duplicate, export, or remove it.',
-          borderRadius: 18,
+          borderRadius: 16,
         ),
       SpotlightWalkthroughStep(
         key: _fabKey,
@@ -137,6 +148,39 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
         borderRadius: 999,
       ),
     ];
+  }
+
+  void _handleLogoTap() {
+    if (_manualWalkthroughActive) return;
+
+    final now = DateTime.now();
+    if (_lastLogoTapAt == null ||
+        now.difference(_lastLogoTapAt!) > _manualWalkthroughTapWindow) {
+      _logoTapCount = 0;
+    }
+    _lastLogoTapAt = now;
+    _logoTapCount += 1;
+
+    final remaining = _manualWalkthroughTapTarget - _logoTapCount;
+    if (remaining <= 0) {
+      _logoTapCount = 0;
+      _lastLogoTapAt = null;
+      AppSnackBar.dismissCurrent();
+      setState(() {
+        _manualWalkthroughActive = true;
+        _manualWalkthroughIndex = _manualWalkthroughStartIndex;
+      });
+      return;
+    }
+
+    if (_logoTapCount >= _manualWalkthroughHintThreshold) {
+      AppSnackBar.show(
+        context,
+        'Tap $remaining ${remaining == 1 ? 'time' : 'times'} left to manually launch the walkthrough',
+        duration: const Duration(milliseconds: 1800),
+        delay: Duration.zero,
+      );
+    }
   }
 
   Future<void> _finishWalkthrough({required bool persistCompletion}) async {
@@ -197,287 +241,289 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
     final revealFloatingToolbarActions =
         activeWalkthroughIndex == 1 ||
         activeWalkthroughIndex == steps.length - 1;
-    final headerTop = topInset + _pickerFloatingHeaderTopInset;
-    const headerHeight = 58.0;
-    final contentTopPadding = headerTop + headerHeight + 14;
 
-    return Scaffold(
-      backgroundColor: _pickerBackground,
-      body: Stack(
-        children: [
-          ListView(
-            padding: EdgeInsets.only(top: contentTopPadding, bottom: 108),
-            children: [
-              if (localCount > 0 && cloudCount > 0)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                  child: _VaultFilterRow(
-                    selected: effectiveFilter,
-                    totalCount: sorted.length,
-                    localCount: localCount,
-                    cloudCount: cloudCount,
-                    onSelected: (filter) =>
-                        setState(() => _storageFilter = filter),
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                child: _VaultStatsStrip(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: lumenBrandSystemOverlayStyle,
+      child: Scaffold(
+        backgroundColor: _pickerBackground,
+        body: Stack(
+          children: [
+            Column(
+              children: [
+                _buildHeader(
+                  context,
+                  topInset,
                   totalCount: sorted.length,
                   localCount: localCount,
                   cloudCount: cloudCount,
                   issueCount: issueCount,
-                  isRefreshing: _isRefreshingDatabaseHealth,
-                  onRefreshHealth: sorted.isEmpty
-                      ? null
-                      : _refreshAllDatabaseHealth,
                 ),
-              ),
-              if (filtered.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                  child: _PickerSectionCard(
-                    icon: Icons.lock_outline_rounded,
-                    title: 'Your Vaults',
-                    child: _buildEmptyStateContent(
-                      context,
-                      allRecords.isEmpty,
-                      l,
-                    ),
-                  ),
-                )
-              else
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                  child: KeyedSubtree(
-                    key: _vaultListKey,
-                    child: _PickerSectionCard(
-                      icon: Icons.lock_outline_rounded,
-                      title: 'Your Vaults',
-                      trailing: _DatabaseHealthRefreshButton(
-                        isRefreshing: _isRefreshingDatabaseHealth,
-                        onRefresh: _refreshAllDatabaseHealth,
-                      ),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: Column(
-                          children: [
-                            ...filtered.asMap().entries.map((entry) {
-                              final index = entry.key;
-                              final record = entry.value;
-                              final isLast = index == filtered.length - 1;
+                Expanded(
+                  child: Stack(
+                    children: [
+                      ListView(
+                        padding: const EdgeInsets.only(top: 12, bottom: 88),
+                        children: [
+                          if (localCount > 0 && cloudCount > 0)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
+                              child: _VaultFilterRow(
+                                selected: effectiveFilter,
+                                totalCount: sorted.length,
+                                localCount: localCount,
+                                cloudCount: cloudCount,
+                                onSelected: (filter) =>
+                                    setState(() => _storageFilter = filter),
+                              ),
+                            ),
+                          if (filtered.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+                              child: _PickerSectionCard(
+                                icon: Icons.lock_outline_rounded,
+                                title: 'Your Vaults',
+                                isSecondary: true,
+                                child: _buildEmptyStateContent(
+                                  context,
+                                  allRecords.isEmpty,
+                                  l,
+                                ),
+                              ),
+                            )
+                          else
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+                              child: KeyedSubtree(
+                                key: _vaultListKey,
+                                child: _PickerSectionCard(
+                                  icon: Icons.lock_outline_rounded,
+                                  title: 'Your Vaults',
+                                  isSecondary: true,
+                                  trailing: _DatabaseHealthRefreshButton(
+                                    isRefreshing: _isRefreshingDatabaseHealth,
+                                    onRefresh: _refreshAllDatabaseHealth,
+                                    iconColor: _pickerInk,
+                                  ),
+                                  child: Material(
+                                    color: Colors.transparent,
+                                    child: Column(
+                                      children: [
+                                        ...filtered.asMap().entries.map((
+                                          entry,
+                                        ) {
+                                          final index = entry.key;
+                                          final record = entry.value;
+                                          final isLast =
+                                              index == filtered.length - 1;
 
-                              final health = _databaseHealth[record.id];
-                              final interactionBlocked =
-                                  _isDatabaseInteractionBlocked(
-                                    record,
-                                    health: health,
-                                  );
-                              return _VaultTile(
-                                record: record,
-                                health: health,
-                                interactionBlocked: interactionBlocked,
-                                grouped: true,
-                                showDivider: !isLast,
-                                onTap: interactionBlocked
-                                    ? null
-                                    : () => _openVault(record),
-                                onRemove: () => _removeVault(record),
-                                onDelete: () => _permanentlyDeleteVault(record),
-                                onSetDefault: () => ref
-                                    .read(databaseRegistryProvider.notifier)
-                                    .setDefaultStartup(record.id),
-                                onDuplicate: () => _duplicateVault(record),
-                                onSaveAs: () => _saveDatabaseAs(record),
-                                onShowHealthDetails:
-                                    health != null && health.hasError
-                                    ? () => _showDatabaseHealthDetails(record)
-                                    : null,
-                              );
-                            }),
-                          ],
+                                          final health =
+                                              _databaseHealth[record.id];
+                                          final interactionBlocked =
+                                              _isDatabaseInteractionBlocked(
+                                                record,
+                                                health: health,
+                                              );
+                                          return _VaultTile(
+                                            record: record,
+                                            health: health,
+                                            interactionBlocked:
+                                                interactionBlocked,
+                                            grouped: true,
+                                            showDivider: !isLast,
+                                            onTap: interactionBlocked
+                                                ? null
+                                                : () => _openVault(record),
+                                            onRemove: () =>
+                                                _removeVault(record),
+                                            onDelete: () =>
+                                                _permanentlyDeleteVault(record),
+                                            onSetDefault: () => ref
+                                                .read(
+                                                  databaseRegistryProvider
+                                                      .notifier,
+                                                )
+                                                .setDefaultStartup(record.id),
+                                            onDuplicate: () =>
+                                                _duplicateVault(record),
+                                            onSaveAs: () =>
+                                                _saveDatabaseAs(record),
+                                            onShowHealthDetails:
+                                                health != null &&
+                                                    health.hasError
+                                                ? () =>
+                                                      _showDatabaseHealthDetails(
+                                                        record,
+                                                      )
+                                                : null,
+                                          );
+                                        }),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(10, 14, 10, 0),
+                            child: _VaultAboutCard(),
+                          ),
+                        ],
+                      ),
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        bottom: 14,
+                        child: FloatingGlassSearchToolbar(
+                          searchKey: _searchKey,
+                          addKey: _fabKey,
+                          hintText: l.vaultPickerSearchHint,
+                          controller: _searchController,
+                          onChanged: _setSearchQuery,
+                          onAdd: _showAddVaultSheet,
+                          addSemanticLabel: 'Add vault',
+                          forceActionButtonsVisible:
+                              revealFloatingToolbarActions,
+                          showTrayToggle: false,
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 18, 20, 0),
-                child: _VaultAboutCard(),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                child: _VaultAppInfoFooter(
+                _VaultBottomFooterBar(
                   runtimeInfo: _runtimeInfo,
-                  onOpenGitHub: _openGitHubRepository,
-                ),
-              ),
-            ],
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            child: _buildHeader(context, topInset),
-          ),
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 16,
-            child: SafeArea(
-              top: false,
-              child: FloatingGlassSearchToolbar(
-                searchKey: _searchKey,
-                addKey: _fabKey,
-                hintText: l.vaultPickerSearchHint,
-                controller: _searchController,
-                onChanged: _setSearchQuery,
-                onAdd: _showAddVaultSheet,
-                addSemanticLabel: 'Add vault',
-                forceActionButtonsVisible: revealFloatingToolbarActions,
-                useGlassEffect: false,
-                showTrayToggle: false,
-              ),
-            ),
-          ),
-          if (showWalkthrough)
-            Positioned.fill(
-              child: SpotlightWalkthroughOverlay(
-                steps: steps,
-                initialIndex: initialWalkthroughIndex,
-                onStepChanged: (index) {
-                  if (_manualWalkthroughActive) {
-                    setState(() => _manualWalkthroughIndex = index);
-                    return;
-                  }
-                  ref
-                      .read(spotlightWalkthroughProvider.notifier)
-                      .setStep(index);
-                },
-                onFinish: () => _finishWalkthrough(
-                  persistCompletion: showAutomaticWalkthrough,
-                ),
-                onSkip: () => _finishWalkthrough(
-                  persistCompletion: showAutomaticWalkthrough,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeader(BuildContext context, double topInset) {
-    return Container(
-      key: _headerKey,
-      decoration: const BoxDecoration(
-        color: _pickerBackground,
-        border: Border(bottom: BorderSide(color: _pickerCardBorder, width: 1)),
-      ),
-      padding: EdgeInsets.fromLTRB(
-        20,
-        topInset + _pickerFloatingHeaderTopInset,
-        20,
-        12,
-      ),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: Image.asset(
-              'assets/images/lumenpass-dark.png',
-              width: 34,
-              height: 34,
-              fit: BoxFit.cover,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const LumenPassWordmark(
-                  fontSize: 17,
-                  lumenColor: lumenPassInk,
-                  passColor: lumenPassBlue,
-                  suffix: ' - Your Vaults',
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Your Private, Opensource KeePass Password Manager',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontSize: 11.5,
-                    color: _pickerMuted,
-                    fontWeight: FontWeight.w500,
-                    height: 1.2,
-                  ),
+                  onOpenUrl: _openExternalUrl,
                 ),
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          _buildHeaderCircleButton(
-            tooltip: 'Create Vault',
-            icon: Icons.add_rounded,
-            iconSize: 21,
-            onTap: _showAddVaultSheet,
-          ),
-          const SizedBox(width: 8),
-          _buildHeaderCircleButton(
-            tooltip: 'Open Vault',
-            icon: Icons.folder_open_rounded,
-            iconSize: 18,
-            onTap: _showOpenVaultSheet,
-          ),
-        ],
+            if (showWalkthrough)
+              Positioned.fill(
+                child: SpotlightWalkthroughOverlay(
+                  steps: steps,
+                  initialIndex: initialWalkthroughIndex,
+                  onStepChanged: (index) {
+                    if (_manualWalkthroughActive) {
+                      setState(() => _manualWalkthroughIndex = index);
+                      return;
+                    }
+                    ref
+                        .read(spotlightWalkthroughProvider.notifier)
+                        .setStep(index);
+                  },
+                  onFinish: () => _finishWalkthrough(
+                    persistCompletion: showAutomaticWalkthrough,
+                  ),
+                  onSkip: () => _finishWalkthrough(
+                    persistCompletion: showAutomaticWalkthrough,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildHeaderCircleButton({
-    required String tooltip,
-    required IconData icon,
-    required double iconSize,
-    required VoidCallback onTap,
+  Widget _buildHeader(
+    BuildContext context,
+    double topInset, {
+    required int totalCount,
+    required int localCount,
+    required int cloudCount,
+    required int issueCount,
   }) {
-    return Tooltip(
-      message: tooltip,
-      child: Semantics(
-        button: true,
-        label: tooltip,
-        child: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: _pickerInk,
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.16),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
+    return LumenBrandHeaderContainer(
+      key: _headerKey,
+      padding: EdgeInsets.fromLTRB(20, topInset + 14, 20, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _handleLogoTap,
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: lumenBrandInk.withValues(alpha: 0.12),
+                    ),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(11),
+                    child: Image.asset(
+                      'assets/images/lumenpass-dark.png',
+                      width: 44,
+                      height: 44,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const LumenPassWordmark(
+                      fontSize: 21,
+                      lumenColor: lumenBrandInk,
+                      passColor: lumenBrandPassAccent,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Your Private, Opensource KeePass Password Manager',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontSize: 12,
+                        color: lumenBrandMuted,
+                        fontWeight: FontWeight.w500,
+                        height: 1.25,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              LumenBrandHeaderCircleButton(
+                tooltip: 'Create Vault',
+                icon: Icons.add_rounded,
+                iconSize: 21,
+                onTap: _showAddVaultSheet,
+              ),
+              const SizedBox(width: 8),
+              LumenBrandHeaderCircleButton(
+                tooltip: 'Open Vault',
+                icon: Icons.folder_open_rounded,
+                iconSize: 18,
+                onTap: _showOpenVaultSheet,
               ),
             ],
           ),
-          child: Material(
-            color: Colors.transparent,
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              splashColor: Colors.white.withValues(alpha: 0.18),
-              highlightColor: Colors.white.withValues(alpha: 0.10),
-              onTap: onTap,
-              child: Center(
-                child: Icon(icon, color: Colors.white, size: iconSize),
-              ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.03),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: lumenBrandBorder),
+            ),
+            child: _VaultStatsStrip(
+              totalCount: totalCount,
+              localCount: localCount,
+              cloudCount: cloudCount,
+              issueCount: issueCount,
+              isRefreshing: _isRefreshingDatabaseHealth,
+              onRefreshHealth: totalCount == 0
+                  ? null
+                  : _refreshAllDatabaseHealth,
+              onDarkSurface: false,
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -491,11 +537,11 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
     );
   }
 
-  Future<void> _openGitHubRepository() async {
-    final uri = Uri.parse(_githubRepoUrl);
+  Future<void> _openExternalUrl(String url) async {
+    final uri = Uri.parse(url);
     final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!launched && mounted) {
-      AppSnackBar.error(context, 'Could not open GitHub link.');
+      AppSnackBar.error(context, 'Could not open $url');
     }
   }
 
@@ -544,48 +590,18 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                OutlinedButton.icon(
+                _PickerGradientButton(
                   onPressed: _showOpenVaultSheet,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _pickerInk,
-                    side: const BorderSide(color: _pickerCardBorder),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 7,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  icon: const Icon(Icons.folder_open_rounded, size: 15),
-                  label: const Text(
-                    'Open .kdbx',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
+                  icon: Icons.folder_open_rounded,
+                  label: 'Open .kdbx',
+                  isPrimary: false,
                 ),
                 const SizedBox(width: 8),
-                FilledButton.icon(
+                _PickerGradientButton(
                   onPressed: _showAddVaultSheet,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _pickerInk,
-                    foregroundColor: Colors.white,
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 7,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  icon: const Icon(Icons.add_rounded, size: 15),
-                  label: const Text(
-                    'Create Vault',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
+                  icon: Icons.add_rounded,
+                  label: 'Create Vault',
+                  isPrimary: true,
                 ),
               ],
             ),
@@ -1057,13 +1073,16 @@ class _DatabaseHealthRefreshButton extends StatelessWidget {
   const _DatabaseHealthRefreshButton({
     required this.isRefreshing,
     required this.onRefresh,
+    this.iconColor,
   });
 
   final bool isRefreshing;
   final Future<void> Function() onRefresh;
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
+    final baseColor = iconColor ?? Colors.white;
     final tooltip = isRefreshing
         ? 'Checking database connections'
         : 'Refresh database connection status';
@@ -1090,8 +1109,8 @@ class _DatabaseHealthRefreshButton extends StatelessWidget {
                     TablerIcons.refresh,
                     size: 16,
                     color: isRefreshing
-                        ? Colors.white
-                        : Colors.white.withValues(alpha: 0.85),
+                        ? baseColor
+                        : baseColor.withValues(alpha: 0.85),
                   ),
                 ),
               ),
@@ -1338,7 +1357,7 @@ class _DatabaseTypeBadge extends StatelessWidget {
         children: [
           Container(
             width: 40,
-            height: 40,
+            height: 36,
             decoration: BoxDecoration(
               color: bg,
               borderRadius: BorderRadius.circular(10),
@@ -1433,16 +1452,21 @@ class _VaultItemMenu extends StatelessWidget {
         if (!isDefault)
           PopupMenuItem<String>(
             value: 'default',
+            height: 36,
+            padding: EdgeInsets.zero,
             child: Row(
               children: [
-                const VaultMenuSetDefaultSvgIcon(size: 20),
-                const SizedBox(width: 10),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 14),
+                  child: VaultMenuSetDefaultSvgIcon(size: 18),
+                ),
+                const SizedBox(width: 8),
                 Text(
                   'Set default',
                   style: TextStyle(
                     color: _pickerInk,
                     fontWeight: FontWeight.w600,
-                    fontSize: 14,
+                    fontSize: 13,
                   ),
                 ),
               ],
@@ -1450,16 +1474,21 @@ class _VaultItemMenu extends StatelessWidget {
           ),
         PopupMenuItem<String>(
           value: 'saveAs',
+          height: 36,
+          padding: EdgeInsets.zero,
           child: Row(
             children: [
-              const VaultMenuSaveAsSvgIcon(size: 20),
-              const SizedBox(width: 10),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14),
+                child: VaultMenuSaveAsSvgIcon(size: 18),
+              ),
+              const SizedBox(width: 8),
               Text(
                 'Save As',
                 style: TextStyle(
                   color: _pickerInk,
                   fontWeight: FontWeight.w600,
-                  fontSize: 14,
+                  fontSize: 13,
                 ),
               ),
             ],
@@ -1467,53 +1496,79 @@ class _VaultItemMenu extends StatelessWidget {
         ),
         PopupMenuItem<String>(
           value: 'duplicate',
+          height: 36,
+          padding: EdgeInsets.zero,
           child: Row(
             children: [
-              const VaultMenuDuplicateSvgIcon(size: 20),
-              const SizedBox(width: 10),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14),
+                child: VaultMenuDuplicateSvgIcon(size: 18),
+              ),
+              const SizedBox(width: 8),
               Text(
                 'Duplicate',
                 style: TextStyle(
                   color: _pickerInk,
                   fontWeight: FontWeight.w600,
-                  fontSize: 14,
+                  fontSize: 13,
                 ),
               ),
             ],
           ),
         ),
-        const PopupMenuItem<String>(
+        PopupMenuItem<String>(
           value: 'remove',
+          height: 36,
+          padding: EdgeInsets.zero,
           child: Row(
             children: [
-              Icon(Icons.remove_circle_outline, color: _pickerInk, size: 20),
-              SizedBox(width: 10),
-              Text(
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14),
+                child: Icon(
+                  Icons.remove_circle_outline,
+                  color: _pickerInk,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Text(
                 'Remove',
                 style: TextStyle(
                   color: _pickerInk,
                   fontWeight: FontWeight.w600,
-                  fontSize: 14,
+                  fontSize: 13,
                 ),
               ),
             ],
           ),
         ),
-        const PopupMenuItem<String>(
+        PopupMenuItem<String>(
           value: 'delete',
-          child: Row(
-            children: [
-              VaultMenuDeleteSvgIcon(size: 20),
-              SizedBox(width: 10),
-              Text(
-                'Delete this vault',
-                style: TextStyle(
-                  color: Color(0xFFEF4444),
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
+          height: 42,
+          padding: EdgeInsets.zero,
+          child: Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              border: Border(top: BorderSide(color: Color(0xFFE5E7EB))),
+            ),
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 14),
+                  child: VaultMenuDeleteSvgIcon(size: 18),
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                const Text(
+                  'Delete this vault',
+                  style: TextStyle(
+                    color: Color(0xFFEF4444),
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -1906,6 +1961,7 @@ class _VaultStatsStrip extends StatelessWidget {
     required this.issueCount,
     required this.isRefreshing,
     required this.onRefreshHealth,
+    this.onDarkSurface = false,
   });
 
   final int totalCount;
@@ -1914,37 +1970,54 @@ class _VaultStatsStrip extends StatelessWidget {
   final int issueCount;
   final bool isRefreshing;
   final Future<void> Function()? onRefreshHealth;
+  final bool onDarkSurface;
 
   @override
   Widget build(BuildContext context) {
+    final primaryIconColor = onDarkSurface
+        ? Colors.white.withValues(alpha: 0.90)
+        : lumenBrandInk;
+    final secondaryIconColor = onDarkSurface
+        ? Colors.white.withValues(alpha: 0.72)
+        : _pickerMuted;
+    final textColor = onDarkSurface
+        ? Colors.white.withValues(alpha: 0.90)
+        : _pickerMuted;
+    final issueColor = onDarkSurface
+        ? const Color(0xFFFBBF24)
+        : const Color(0xFFD97706);
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Row(
         children: [
           _StatItem(
             icon: Icons.inventory_2_outlined,
-            iconColor: lumenPassBlue,
+            iconColor: primaryIconColor,
             text: '$totalCount ${totalCount == 1 ? 'Vault' : 'Vaults'}',
+            textColor: textColor,
           ),
           const SizedBox(width: 14),
           _StatItem(
             icon: Icons.smartphone_rounded,
-            iconColor: _pickerMuted,
+            iconColor: secondaryIconColor,
             text: '$localCount Local',
+            textColor: textColor,
           ),
           const SizedBox(width: 14),
           _StatItem(
             icon: Icons.cloud_outlined,
-            iconColor: _pickerMuted,
+            iconColor: secondaryIconColor,
             text: '$cloudCount Cloud',
+            textColor: textColor,
           ),
           if (totalCount > 0 && issueCount > 0 && !isRefreshing) ...[
             const Spacer(),
             _StatItem(
               icon: Icons.warning_amber_rounded,
-              iconColor: const Color(0xFFD97706),
+              iconColor: issueColor,
               text: '$issueCount ${issueCount == 1 ? 'Issue' : 'Issues'}',
-              textColor: const Color(0xFFD97706),
+              textColor: issueColor,
               onTap: onRefreshHealth == null
                   ? null
                   : () => unawaited(onRefreshHealth!()),
@@ -2001,6 +2074,175 @@ class _StatItem extends StatelessWidget {
   }
 }
 
+// ── Tactile 3D gradient action button ─────────────────────────────────────────
+
+class _PickerGradientButton extends StatelessWidget {
+  const _PickerGradientButton({
+    required this.onPressed,
+    required this.icon,
+    required this.label,
+    required this.isPrimary,
+  });
+
+  final VoidCallback onPressed;
+  final IconData icon;
+  final String label;
+  final bool isPrimary;
+
+  @override
+  Widget build(BuildContext context) {
+    final borderRadius = BorderRadius.circular(8);
+    final gradient = isPrimary
+        ? const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFFFFFFF), Color(0xFFFCFCFC), Color(0xFFF1F1F1)],
+            stops: [0.0, 0.52, 1.0],
+          )
+        : const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFF6F6F6), Color(0xFFEFEFEF), Color(0xFFE4E4E4)],
+            stops: [0.0, 0.52, 1.0],
+          );
+    final shadows = isPrimary
+        ? const <BoxShadow>[
+            BoxShadow(
+              color: Color(0x16000000),
+              blurRadius: 6,
+              offset: Offset(0, 2),
+            ),
+            BoxShadow(
+              color: Color(0x0E000000),
+              blurRadius: 1.5,
+              offset: Offset(0, 0.75),
+            ),
+          ]
+        : const <BoxShadow>[
+            BoxShadow(
+              color: Color(0x0D000000),
+              blurRadius: 3,
+              offset: Offset(0, 1),
+            ),
+          ];
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: gradient,
+        borderRadius: borderRadius,
+        border: Border.all(
+          color: Colors.black.withValues(alpha: isPrimary ? 0.13 : 0.09),
+          width: 0.75,
+        ),
+        boxShadow: shadows,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: borderRadius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: borderRadius,
+          splashColor: Colors.black.withValues(alpha: 0.06),
+          highlightColor: Colors.black.withValues(alpha: 0.03),
+          child: Stack(
+            children: [
+              // Subtle top glass reflection (upper half sheen)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.white.withValues(
+                            alpha: isPrimary ? 0.80 : 0.60,
+                          ),
+                          Colors.white.withValues(
+                            alpha: isPrimary ? 0.25 : 0.16,
+                          ),
+                          Colors.white.withValues(alpha: 0.0),
+                          Colors.white.withValues(alpha: 0.0),
+                        ],
+                        stops: const [0.0, 0.48, 0.50, 1.0],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // Delicate diagonal mirror glint
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: const Alignment(-0.85, -1.0),
+                        end: const Alignment(0.85, 1.0),
+                        colors: [
+                          Colors.white.withValues(alpha: 0.0),
+                          Colors.white.withValues(
+                            alpha: isPrimary ? 0.55 : 0.42,
+                          ),
+                          Colors.white.withValues(alpha: 0.0),
+                        ],
+                        stops: const [0.22, 0.44, 0.66],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // Crisp top glass rim highlight + content
+              Container(
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: Colors.white.withValues(
+                        alpha: isPrimary ? 0.98 : 0.85,
+                      ),
+                      width: 0.9,
+                    ),
+                    bottom: BorderSide(
+                      color: Colors.white.withValues(
+                        alpha: isPrimary ? 0.45 : 0.30,
+                      ),
+                      width: 0.5,
+                    ),
+                  ),
+                ),
+                padding: EdgeInsets.symmetric(
+                  horizontal: isPrimary ? 11 : 10,
+                  vertical: 6,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      icon,
+                      size: 13.5,
+                      color: isPrimary ? _pickerInk : const Color(0xFF435B64),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.1,
+                        color: isPrimary ? _pickerInk : const Color(0xFF435B64),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 // ── Shared section card with tinted header ────────────────────────────────────
 
 class _PickerSectionCard extends StatelessWidget {
@@ -2010,6 +2252,7 @@ class _PickerSectionCard extends StatelessWidget {
     required this.child,
     this.trailing,
     this.isSecondary = false,
+    this.onTapHeader,
   });
 
   final IconData icon;
@@ -2017,6 +2260,7 @@ class _PickerSectionCard extends StatelessWidget {
   final Widget child;
   final Widget? trailing;
   final bool isSecondary;
+  final VoidCallback? onTapHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -2034,44 +2278,39 @@ class _PickerSectionCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              decoration: BoxDecoration(
-                color: isSecondary
-                    ? const Color(0xFFF1F5F8)
-                    : _pickerCardHeaderBg,
-                border: isSecondary
-                    ? const Border(
-                        bottom: BorderSide(color: _pickerCardBorder, width: 1),
-                      )
-                    : null,
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    icon,
-                    size: 15,
-                    color: isSecondary ? _pickerMuted : Colors.white,
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onTapHeader,
+                child: LumenCardHeader(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: isSecondary ? _pickerInk : Colors.white,
-                        letterSpacing: 0.1,
+                  child: Row(
+                    children: [
+                      Icon(icon, size: 15, color: lumenBrandInk),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: lumenBrandInk,
+                            letterSpacing: 0.1,
+                          ),
+                        ),
                       ),
-                    ),
+                      if (trailing != null) ...[
+                        const SizedBox(width: 8),
+                        trailing!,
+                      ],
+                    ],
                   ),
-                  if (trailing != null) ...[
-                    const SizedBox(width: 8),
-                    trailing!,
-                  ],
-                ],
+                ),
               ),
             ),
             child,
@@ -2084,8 +2323,11 @@ class _PickerSectionCard extends StatelessWidget {
 
 // ── KeePass compatibility & supported cloud storage card ──────────────────────
 
-class _VaultAboutCard extends StatelessWidget {
+class _VaultAboutCard extends StatefulWidget {
   const _VaultAboutCard();
+
+  @override
+  State<_VaultAboutCard> createState() => _VaultAboutCardState();
 
   static const _providers = <(String, String)>[
     ('Local', 'assets/images/dir.png'),
@@ -2111,125 +2353,150 @@ class _VaultAboutCard extends StatelessWidget {
     ('Firefox', TablerIcons.brand_firefox, Color(0xFFFF7139)),
     ('Safari', TablerIcons.brand_safari, Color(0xFF006CFF)),
   ];
+}
+
+class _VaultAboutCardState extends State<_VaultAboutCard> {
+  bool _expanded = false;
 
   @override
   Widget build(BuildContext context) {
+    final detail = Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'AES-256 / ChaCha20 · Argon2id encryption. Your vaults use the open KeePass database standard—offline-first with zero lock-in, compatible with KeePassXC, KeePassDX, and other KeePass clients.',
+            style: TextStyle(fontSize: 12.5, color: _pickerMuted, height: 1.45),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Divider(height: 1, color: _pickerCardBorder),
+          ),
+          const Text(
+            'Supported Cloud & Storage',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: _pickerInk,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _VaultAboutCard._providers
+                .map(
+                  (item) => _AboutChip(
+                    leading: Image.asset(
+                      item.$2,
+                      width: 15,
+                      height: 15,
+                      fit: BoxFit.contain,
+                    ),
+                    label: item.$1,
+                  ),
+                )
+                .toList(),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Divider(height: 1, color: _pickerCardBorder),
+          ),
+          const Text(
+            'Supported Platforms',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: _pickerInk,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _VaultAboutCard._platforms
+                .map(
+                  (item) => _AboutChip(
+                    leading: Icon(item.$2, size: 15, color: item.$3),
+                    label: item.$1,
+                  ),
+                )
+                .toList(),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Divider(height: 1, color: _pickerCardBorder),
+          ),
+          const Text(
+            'Browser Extensions',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: _pickerInk,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _VaultAboutCard._extensions
+                .map(
+                  (item) => _AboutChip(
+                    leading: Icon(item.$2, size: 15, color: item.$3),
+                    label: item.$1,
+                  ),
+                )
+                .toList(),
+          ),
+        ],
+      ),
+    );
+
     return _PickerSectionCard(
       icon: Icons.verified_user_outlined,
       title: 'KeePass Compatible (.kdbx)',
       isSecondary: true,
-      trailing: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: _pickerCardBorder),
-        ),
-        child: const Text(
-          'KDBX 3.x / 4.x',
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            color: _pickerMuted,
-          ),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'AES-256 / ChaCha20 · Argon2id encryption. Your vaults use the open KeePass database standard—offline-first with zero lock-in, compatible with KeePassXC, KeePassDX, and other KeePass clients.',
+      onTapHeader: () => setState(() => _expanded = !_expanded),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: _pickerCardBorder),
+            ),
+            child: const Text(
+              'KDBX 3.x / 4.x',
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
                 color: _pickerMuted,
-                height: 1.45,
               ),
             ),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Divider(height: 1, color: _pickerCardBorder),
+          ),
+          AnimatedRotation(
+            turns: _expanded ? 0.5 : 0,
+            duration: const Duration(milliseconds: 200),
+            child: const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: 17,
+              color: _pickerMuted,
             ),
-            const Text(
-              'Supported Cloud & Storage',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: _pickerInk,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _providers
-                  .map(
-                    (item) => _AboutChip(
-                      leading: Image.asset(
-                        item.$2,
-                        width: 15,
-                        height: 15,
-                        fit: BoxFit.contain,
-                      ),
-                      label: item.$1,
-                    ),
-                  )
-                  .toList(),
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Divider(height: 1, color: _pickerCardBorder),
-            ),
-            const Text(
-              'Supported Platforms',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: _pickerInk,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _platforms
-                  .map(
-                    (item) => _AboutChip(
-                      leading: Icon(item.$2, size: 15, color: item.$3),
-                      label: item.$1,
-                    ),
-                  )
-                  .toList(),
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Divider(height: 1, color: _pickerCardBorder),
-            ),
-            const Text(
-              'Browser Extensions',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: _pickerInk,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: _extensions
-                  .map(
-                    (item) => _AboutChip(
-                      leading: Icon(item.$2, size: 15, color: item.$3),
-                      label: item.$1,
-                    ),
-                  )
-                  .toList(),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
+      child: _expanded
+          ? detail
+          : const Padding(
+              padding: EdgeInsets.fromLTRB(14, 10, 14, 10),
+              child: Text(
+                'AES-256 / ChaCha20 · Argon2id · Offline-first · Zero lock-in',
+                style: TextStyle(fontSize: 11.5, color: _pickerMuted),
+              ),
+            ),
     );
   }
 }
@@ -2268,16 +2535,34 @@ class _AboutChip extends StatelessWidget {
   }
 }
 
-// ── App info & GitHub footer ──────────────────────────────────────────────────
+// ── Pinned bottom footer bar ──────────────────────────────────────────────────
 
-class _VaultAppInfoFooter extends StatelessWidget {
-  const _VaultAppInfoFooter({
+class _VaultBottomFooterBar extends StatelessWidget {
+  const _VaultBottomFooterBar({
     required this.runtimeInfo,
-    required this.onOpenGitHub,
+    required this.onOpenUrl,
   });
 
+  static const _releaseDate = String.fromEnvironment(
+    'APP_RELEASE_DATE',
+    defaultValue: 'Dec 24, 2026',
+  );
+
+  static const _osPlatforms = <(String, String)>[
+    ('macOS & iOS', PlatformBrandSvg.macos),
+    ('Windows', PlatformBrandSvg.windows),
+    ('Linux', PlatformBrandSvg.linux),
+    ('Android', PlatformBrandSvg.android),
+  ];
+
+  static const _browserPlatforms = <(String, String)>[
+    ('Chrome', PlatformBrandSvg.chrome),
+    ('Firefox', PlatformBrandSvg.firefox),
+    ('Edge', PlatformBrandSvg.edge),
+  ];
+
   final AppRuntimeInfo? runtimeInfo;
-  final VoidCallback onOpenGitHub;
+  final ValueChanged<String> onOpenUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -2288,86 +2573,286 @@ class _VaultAppInfoFooter extends StatelessWidget {
         ? runtimeInfo!.buildNumber
         : '10';
 
-    return _PickerSectionCard(
-      icon: Icons.info_outline_rounded,
-      title: 'App Information',
-      isSecondary: true,
-      trailing: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: _pickerCardBorder),
-        ),
-        child: const Text(
-          'Apache-2.0',
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            color: _pickerMuted,
-          ),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Version $version · Build $buildNumber',
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: _pickerInk,
+    const allPlatforms = <(String, String)>[
+      ..._osPlatforms,
+      ..._browserPlatforms,
+    ];
+
+    return LumenBrandFooterContainer(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 5),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              const Icon(TablerIcons.tag, size: 11.5, color: Color(0xFF0F766E)),
+              const SizedBox(width: 3),
+              Text(
+                'Version v$version Build $buildNumber',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: lumenBrandInk,
+                  height: 1.2,
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            Material(
-              color: _pickerBackground,
-              borderRadius: BorderRadius.circular(10),
-              child: InkWell(
-                onTap: onOpenGitHub,
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
+              const SizedBox(width: 6),
+              const Icon(
+                TablerIcons.calendar,
+                size: 11,
+                color: lumenBrandMuted,
+              ),
+              const SizedBox(width: 3),
+              const Expanded(
+                child: Text(
+                  'Release $_releaseDate',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w500,
+                    color: lumenBrandMuted,
+                    height: 1.2,
                   ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: _pickerCardBorder),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(
-                        TablerIcons.brand_github,
-                        size: 17,
-                        color: _pickerInk,
-                      ),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'github.com/lumenpass/lumenpass',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: _pickerInk,
-                          ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Icon(TablerIcons.scale, size: 11, color: lumenBrandMuted),
+              const SizedBox(width: 3),
+              const Text(
+                'Apache-2.0',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: lumenBrandMuted,
+                  height: 1.2,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () => onOpenUrl(_githubRepoUrl),
+                      borderRadius: BorderRadius.circular(4),
+                      splashColor: Colors.black.withValues(alpha: 0.08),
+                      highlightColor: Colors.black.withValues(alpha: 0.04),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 1,
+                          vertical: 2,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SvgPicture.asset(
+                              'assets/icons/github.svg',
+                              width: 12,
+                              height: 12,
+                              excludeFromSemantics: true,
+                            ),
+                            const SizedBox(width: 4),
+                            const Flexible(
+                              child: Text(
+                                _githubRepoUrl,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: lumenBrandInk,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      Icon(
-                        Icons.open_in_new_rounded,
-                        size: 15,
-                        color: _pickerMuted,
-                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 5,
+                  vertical: 2.5,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.03),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: Colors.black.withValues(alpha: 0.07),
+                    width: 0.7,
+                  ),
+                ),
+                child: SizedBox(
+                  width: 15.0 * (allPlatforms.length - 1) + 19.0,
+                  height: 19,
+                  child: Stack(
+                    children: [
+                      for (var i = 0; i < allPlatforms.length; i++)
+                        Positioned(
+                          left: i * 15.0,
+                          top: 0,
+                          child: _FooterPlatformDot(
+                            label: allPlatforms[i].$1,
+                            svg: allPlatforms[i].$2,
+                            size: 19,
+                            iconSize: 11.5,
+                          ),
+                        ),
                     ],
                   ),
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Container(
+            height: 0.7,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  Color(0x00D8D8D8),
+                  Color(0xFFD6D6D6),
+                  Color(0x00D8D8D8),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 2,
+            children: [
+              _FooterTextLink(
+                label: 'Terms and Conditions',
+                onTap: () => onOpenUrl(_termsUrl),
+              ),
+              Text(
+                '·',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: lumenBrandMuted.withValues(alpha: 0.55),
+                ),
+              ),
+              _FooterTextLink(
+                label: 'Privacy Policy',
+                onTap: () => onOpenUrl(_privacyUrl),
+              ),
+              Text(
+                '·',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: lumenBrandMuted.withValues(alpha: 0.55),
+                ),
+              ),
+              _FooterTextLink(
+                label: 'LumenPass.app',
+                onTap: () => onOpenUrl(_websiteUrl),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            '© ${DateTime.now().year} LumenPass. All rights reserved.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 9.5,
+              fontWeight: FontWeight.w500,
+              color: lumenBrandMuted.withValues(alpha: 0.78),
+              height: 1.2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FooterTextLink extends StatelessWidget {
+  const _FooterTextLink({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(4),
+        splashColor: Colors.black.withValues(alpha: 0.08),
+        highlightColor: Colors.black.withValues(alpha: 0.04),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: lumenBrandMuted,
+              height: 1.2,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FooterPlatformDot extends StatelessWidget {
+  const _FooterPlatformDot({
+    required this.label,
+    required this.svg,
+    this.size = 21,
+    this.iconSize = 13,
+  });
+
+  final String label;
+  final String svg;
+  final double size;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: label,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: Colors.black.withValues(alpha: 0.09),
+            width: 0.7,
+          ),
+          boxShadow: const <BoxShadow>[
+            BoxShadow(
+              color: Color(0x10000000),
+              blurRadius: 2,
+              offset: Offset(0, 1),
             ),
           ],
+        ),
+        alignment: Alignment.center,
+        child: PlatformBrandSvg.icon(
+          svg,
+          size: iconSize,
+          semanticsLabel: label,
         ),
       ),
     );

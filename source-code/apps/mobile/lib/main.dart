@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'app/app_theme.dart';
 import 'app/routes.dart';
@@ -42,7 +41,6 @@ Future<void> main() async {
     secureStorage: _container.read(secureStorageProvider),
     localStorage: _container.read(localStorageProvider),
   );
-  await LiquidGlassWidgets.initialize();
   unawaited(AppRuntimeInfoService.logStartupInfo());
   CredentialExchangeBridge.instance.initialize();
   // Restore previously-connected Google Drive / Dropbox sessions in the
@@ -57,12 +55,9 @@ Future<void> main() async {
   // ignore: discarded_futures
   loadMobileVaultPreferences(_container);
   runApp(
-    LiquidGlassWidgets.wrap(
-      adaptiveQuality: true,
-      child: UncontrolledProviderScope(
-        container: _container,
-        child: const MobileApp(),
-      ),
+    UncontrolledProviderScope(
+      container: _container,
+      child: const MobileApp(),
     ),
   );
 }

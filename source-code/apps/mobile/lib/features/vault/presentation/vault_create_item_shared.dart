@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_tabler_icons/flutter_tabler_icons.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
 
+import '../../../core/ui/lumen_brand_chrome.dart';
+
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 const Color kPrimaryButtonColor = Color(0xFF0A3B48);
@@ -201,16 +203,12 @@ void showDiscardDialog(BuildContext context, VoidCallback onDiscard) {
               child: const Text('Discard Changes'),
             ),
             const SizedBox(height: 8),
-            OutlinedButton(
+            LumenGlassButton.secondary(
+              label: 'Keep Editing',
+              expanded: true,
+              height: 44,
+              borderRadius: 10,
               onPressed: () => Navigator.of(ctx).pop(),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFF2F6BFF),
-                side: const BorderSide(color: Color(0xFF2F6BFF), width: 2),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              child: const Text('Keep Editing'),
             ),
           ],
         ),
@@ -1419,29 +1417,25 @@ class LoginFooterButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isEnabled = onTap != null;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 42, minWidth: 112),
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: isEnabled
-              ? backgroundColor
-              : backgroundColor.withValues(alpha: 0.55),
-          borderRadius: BorderRadius.circular(999),
-          border: borderColor != null ? Border.all(color: borderColor!) : null,
+    final isPrimary = backgroundColor == kPrimaryButtonColor;
+    if (isPrimary) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 112),
+        child: LumenGlassButton.primary(
+          label: label,
+          height: 42,
+          borderRadius: 999,
+          onPressed: onTap,
         ),
-        child: Text(
-          label,
-          style: itemText(
-            14,
-            isEnabled ? textColor : textColor.withValues(alpha: 0.75),
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+      );
+    }
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 112),
+      child: LumenGlassButton.secondary(
+        label: label,
+        height: 42,
+        borderRadius: 999,
+        onPressed: onTap,
       ),
     );
   }

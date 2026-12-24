@@ -13,6 +13,7 @@ import '../../../core/services/cloud_sync_service.dart';
 import '../../../core/services/cloud_vault_cache.dart';
 
 import '../../../core/ui/app_snack_bar.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 import '../../startup/presentation/startup_router.dart';
 import '../application/locked_state_provider.dart';
 import '../../unlock/application/database_registry.dart';
@@ -299,37 +300,16 @@ class _LockedVaultOverlayState extends ConsumerState<LockedVaultOverlay> {
                         onSubmit: () => _unlockWithPassword(_passwordCtrl.text),
                       ),
                       const SizedBox(height: 14),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 52,
-                        child: FilledButton(
-                          onPressed: _isUnlocking
-                              ? null
-                              : () => _unlockWithPassword(_passwordCtrl.text),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: _overlayInk,
-                            foregroundColor: const Color(0xFFEAF6F9),
-                            disabledBackgroundColor: _overlayInk.withValues(
-                              alpha: 0.5,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            textStyle: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          child: _isUnlocking
-                              ? const SizedBox.square(
-                                  dimension: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.5,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Text('Unlock'),
-                        ),
+                      LumenGlassButton.primary(
+                        label: 'Unlock',
+                        icon: Icons.lock_open_rounded,
+                        expanded: true,
+                        height: 50,
+                        borderRadius: 12,
+                        isLoading: _isUnlocking,
+                        onPressed: _isUnlocking
+                            ? null
+                            : () => _unlockWithPassword(_passwordCtrl.text),
                       ),
                       if (!_isUnlocking &&
                           (_pinEnabled || _biometricEnabled)) ...[
