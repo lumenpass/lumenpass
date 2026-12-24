@@ -384,9 +384,63 @@ class KdbxRepositoryImpl implements KdbxRepository {
 
   @override
   Future<void> touchEntryLastUsedAt(String entryUuid) async {
+    final now = DateTime.now().toUtc();
     final entry = _findEntry(entryUuid);
-    entry.times.lastAccessTime.set(DateTime.now().toUtc());
+    entry.times.lastAccessTime.set(now);
+
+    final cached = _databaseSnapshotCache;
+    if (cached != null) {
+      final updatedRoot = _patchEntryInGroup(
+        cached.rootGroup,
+        entryUuid,
+        (e) => e.copyWith(lastUsedAt: now),
+      );
+      if (!identical(updatedRoot, cached.rootGroup)) {
+        final updatedEntries = <KdbxEntry>[
+          for (final item in cached.entries)
+            if (item.uuid == entryUuid) item.copyWith(lastUsedAt: now) else item,
+        ];
+        _databaseSnapshotCache = cached.copyWith(
+          rootGroup: updatedRoot,
+          entries: updatedEntries,
+          isDirty: _activeFile?.isDirty ?? true,
+        );
+        return;
+      }
+    }
     _invalidateCaches();
+  }
+
+  KdbxGroup _patchEntryInGroup(
+    KdbxGroup group,
+    String entryUuid,
+    KdbxEntry Function(KdbxEntry) transform,
+  ) {
+    var changed = false;
+    final nextEntries = <KdbxEntry>[
+      for (final entry in group.entries)
+        if (entry.uuid == entryUuid)
+          () {
+            changed = true;
+            return transform(entry);
+          }()
+        else
+          entry,
+    ];
+    if (changed) {
+      return group.copyWith(entries: nextEntries);
+    }
+    final nextGroups = <KdbxGroup>[
+      for (final child in group.groups)
+        () {
+          final updatedChild = _patchEntryInGroup(child, entryUuid, transform);
+          if (!identical(updatedChild, child)) {
+            changed = true;
+          }
+          return updatedChild;
+        }(),
+    ];
+    return changed ? group.copyWith(groups: nextGroups) : group;
   }
 
   @override

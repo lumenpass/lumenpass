@@ -60,6 +60,26 @@ void main() {
     expect(find.bySemanticsLabel('Add vault'), findsNothing);
   });
 
+  testWidgets('automatically starts the walkthrough with empty storage', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localStorageProvider.overrideWithValue(_FakeLocalStorageService()),
+        ],
+        child: _TestApp(home: VaultPickerScreen(onUnlocked: () {})),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Your vaults'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Walkthrough step 1 of 3. Your vaults'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('vault picker search filters as the query changes', (
     WidgetTester tester,
   ) async {

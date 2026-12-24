@@ -346,7 +346,7 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
         : _selectedVault != null && !_loading && !_importing;
 
     return Scaffold(
-      backgroundColor: _kInk,
+      backgroundColor: _kBg,
       body: Column(
         children: [
           _buildTopPanel(context),

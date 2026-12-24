@@ -25,6 +25,8 @@ const double _kFloatingBottomNavClearance = 170;
 const String _kAppName = 'LumenPass';
 const String _kSupportEmail = 'staff@lumenpass.app';
 const String _kWebsiteUrl = 'https://www.lumenpass.app';
+const String _kTermsUrl = 'https://lumenpass.app/terms';
+const String _kPrivacyUrl = 'https://lumenpass.app/policy';
 const String _kSourceCodeUrl = 'https://github.com/lumenpass/lumenpass';
 const String _kLicenseUrl = 'https://www.apache.org/licenses/LICENSE-2.0';
 
@@ -155,6 +157,26 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                 title: 'Visit website',
                 subtitle: _kWebsiteUrl,
                 onTap: _openWebsite,
+                trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+              ),
+              _ProfileRow(
+                icon: const _ProfileAssetIcon('legal_document'),
+                title: 'Terms and Conditions',
+                subtitle: _kTermsUrl,
+                onTap: () => _openUrl(
+                  Uri.parse(_kTermsUrl),
+                  fallback: 'Could not open Terms and Conditions.',
+                ),
+                trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+              ),
+              _ProfileRow(
+                icon: const _ProfileAssetIcon('legal_document'),
+                title: 'Privacy Policy',
+                subtitle: _kPrivacyUrl,
+                onTap: () => _openUrl(
+                  Uri.parse(_kPrivacyUrl),
+                  fallback: 'Could not open Privacy Policy.',
+                ),
                 trailing: const Icon(Icons.open_in_new_rounded, size: 18),
               ),
               _ProfileRow(

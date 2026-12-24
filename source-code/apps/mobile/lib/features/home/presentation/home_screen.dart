@@ -2784,6 +2784,7 @@ PopupMenuItem<_VaultMenuAction> _vaultMenuItem(
   return PopupMenuItem<_VaultMenuAction>(
     value: value,
     enabled: enabled,
+    height: 40,
     child: Row(
       children: [
         Opacity(opacity: enabled ? 1.0 : 0.45, child: icon),
