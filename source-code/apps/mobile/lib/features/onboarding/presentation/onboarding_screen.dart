@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/ui/lumen_brand_chrome.dart';
 import '../../../l10n/app_localizations.dart';
 
 const _introBackground = Color(0xFFF4F9FA);
@@ -499,21 +500,12 @@ class _PrimaryCta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: 58,
-      child: FilledButton(
-        onPressed: onPressed,
-        style: FilledButton.styleFrom(
-          backgroundColor: _introInk,
-          foregroundColor: _introBackground,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-        ),
-        child: Text(label),
-      ),
+    return LumenGlassButton.primary(
+      label: label,
+      expanded: true,
+      height: 54,
+      borderRadius: 16,
+      onPressed: onPressed,
     );
   }
 }

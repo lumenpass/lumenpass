@@ -6,6 +6,7 @@ import 'package:lumenpass_core/lumenpass_core.dart';
 import '../application/vault_entries_providers.dart';
 import '../application/vault_items_list_providers.dart';
 import '../../../core/repository/providers.dart';
+import '../../../core/ui/app_svg_icons.dart';
 import 'vault_create_item_models.dart';
 import 'vault_create_item_shared.dart';
 
@@ -106,6 +107,7 @@ class _AddCreditCardItemModalState
         label: 'PIN',
         valueHint: 'password',
         isSecret: true,
+        isPin: true,
         removable: true,
       ),
       CreditCardFieldDraft(
@@ -615,15 +617,6 @@ class _AddCreditCardItemModalState
     );
 
     final modalTheme = Theme.of(context).copyWith(
-      inputDecorationTheme: const InputDecorationTheme(
-        filled: false,
-        fillColor: Colors.transparent,
-        border: InputBorder.none,
-        enabledBorder: InputBorder.none,
-        focusedBorder: InputBorder.none,
-        isDense: true,
-        contentPadding: EdgeInsets.zero,
-      ),
       textSelectionTheme: const TextSelectionThemeData(
         cursorColor: Color(0xFF2F6BFF),
         selectionColor: Color(0x1F2F6BFF),
@@ -644,91 +637,18 @@ class _AddCreditCardItemModalState
               onTap: _pickItemIcon,
               iconTile: VaultSelectedItemIconTile(
                 presetId: _selectedItemIconPresetId,
-                fallback: Container(
+                fallback: const SizedBox(
                   width: 50,
                   height: 50,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0xFF91C8F9), Color(0xFF4FA9F3)],
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        top: 9,
-                        child: Container(
-                          height: 8,
-                          color: const Color(0xFF31455E),
-                        ),
-                      ),
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        top: 22,
-                        child: Container(
-                          height: 5,
-                          color: const Color(0xFFBEEBFF),
-                        ),
-                      ),
-                      Positioned(
-                        left: 8,
-                        bottom: 12,
-                        child: Container(
-                          width: 16,
-                          height: 3,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF1E88E5),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        left: 8,
-                        bottom: 7,
-                        child: Container(
-                          width: 10,
-                          height: 3,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF1E88E5),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  child: Center(child: CreditCardItemTypeSvgIcon(size: 46)),
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
-              child: Container(
-                height: 40,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF7F8FB),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFE8ECF3)),
-                ),
-                alignment: Alignment.centerLeft,
-                child: TextField(
-                  controller: _titleController,
-                  maxLines: 1,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    color: Color(0xFF2E3138),
-                    fontWeight: FontWeight.w700,
-                  ),
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    isCollapsed: true,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
+              child: ItemTitleField(
+                controller: _titleController,
+                hintText: 'Credit card name',
               ),
             ),
           ],
@@ -758,38 +678,10 @@ class _AddCreditCardItemModalState
                     _removeField(_CreditCardSectionKind.additional, field),
               ),
               const SizedBox(height: 14),
-              InkWell(
+              AddMoreFieldsButton(
+                expanded: _showAddMoreOptions,
                 onTap: () =>
                     setState(() => _showAddMoreOptions = !_showAddMoreOptions),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  height: 34,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF5F7FB),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      Text(
-                        '+ add more',
-                        style: itemText(
-                          12,
-                          const Color(0xFF0B63E5),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const Spacer(),
-                      Icon(
-                        _showAddMoreOptions
-                            ? TablerIcons.chevron_up
-                            : TablerIcons.chevron_down,
-                        size: 14,
-                        color: const Color(0xFF6A7282),
-                      ),
-                    ],
-                  ),
-                ),
               ),
               if (_showAddMoreOptions) ...[
                 const SizedBox(height: 8),
@@ -816,7 +708,6 @@ class _AddCreditCardItemModalState
                 maxLines: 4,
                 minLines: 4,
                 icon: TablerIcons.notes,
-                iconColor: const Color(0xFF6D63D6),
                 hintText: 'Add any notes about this item here.',
               ),
               const SizedBox(height: 14),
@@ -827,18 +718,8 @@ class _AddCreditCardItemModalState
                 onChanged: (value) =>
                     setState(() => _selectedCategoryUuid = value),
               ),
-              const SizedBox(height: 16),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'tags',
-                  style: itemText(
-                    12,
-                    const Color(0xFF6D63D6),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
+              const SizedBox(height: 14),
+              const TagsSectionHeader(),
               const SizedBox(height: 6),
               TagEditor(
                 tags: _tags,
@@ -854,14 +735,6 @@ class _AddCreditCardItemModalState
         footer: Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            LoginFooterButton(
-              label: 'Cancel',
-              backgroundColor: const Color(0xFFEBEEF3),
-              textColor: const Color(0xFF3E4B60),
-              borderColor: const Color(0xFFC0C9D4),
-              onTap: _isSaving ? null : _confirmClose,
-            ),
-            const SizedBox(width: 10),
             LoginFooterButton(
               label: _isSaving ? 'Saving...' : 'Save',
               backgroundColor: kPrimaryButtonColor,

@@ -1,11 +1,10 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
 
 import '../../../core/services/biometric_auth_service.dart';
@@ -15,7 +14,9 @@ import '../../../core/repository/providers.dart';
 import '../../../core/repository/vault_write_scheduler_provider.dart';
 import '../../../core/services/cloud_vault_cache.dart';
 import '../../../core/ui/app_snack_bar.dart';
-import '../../../core/ui/floating_glass_search_bar.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
+import '../../../core/ui/lumen_text_field.dart';
+import '../../../core/ui/lumenpass_wordmark.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../home/presentation/home_screen.dart';
 import '../../startup/presentation/startup_router.dart';
@@ -27,7 +28,6 @@ const _unlockInk = Color(0xFF0A3B48);
 const _unlockText = Color(0xFF0B1F26);
 const _unlockMuted = Color(0xFF5C7680);
 const _unlockSoftBorder = Color(0xFFE1ECF1);
-const _unlockField = Color(0xF4F8FBFC);
 
 String _unlockVaultStorageIconAsset(String storageType) {
   return switch (storageType) {
@@ -35,7 +35,21 @@ String _unlockVaultStorageIconAsset(String storageType) {
     'dropbox' => 'assets/images/dropbox.png',
     'oneDrive' => 'assets/images/onedrive.png',
     'webdav' => 'assets/images/webdav.png',
+    'sftp' => 'assets/images/sftp.png',
+    's3' => 'assets/images/aws-s3-icon.png',
     _ => 'assets/images/dir.png',
+  };
+}
+
+String _unlockVaultStorageLabel(String storageType) {
+  return switch (storageType) {
+    'googleDrive' => 'Google Drive',
+    'dropbox' => 'Dropbox',
+    'oneDrive' => 'OneDrive',
+    'webdav' => 'WebDAV',
+    'sftp' => 'SFTP',
+    's3' => 'Amazon S3',
+    _ => 'Local',
   };
 }
 
@@ -45,7 +59,13 @@ String _unlockVaultStorageIconAsset(String storageType) {
 final unlockRouteObserver = RouteObserver<ModalRoute<void>>();
 
 class UnlockVaultScreen extends ConsumerStatefulWidget {
-  const UnlockVaultScreen({super.key, required this.record, this.onUnlocked});
+  const UnlockVaultScreen({
+    super.key,
+    required this.record,
+    this.onUnlocked,
+    this.allowPersistentAutoUnlock = false,
+    this.autoTriggerQuickUnlock = true,
+  });
 
   final DatabaseRecord record;
 
@@ -55,6 +75,17 @@ class UnlockVaultScreen extends ConsumerStatefulWidget {
   /// behaviour used from the vault-picker launch flow.
   final VoidCallback? onUnlocked;
 
+  /// Whether a valid "stay unlocked" persistent token may auto-unlock this
+  /// screen without prompting. Only enabled on genuine cold-start launches
+  /// (`StartupRouter`); explicit locks, auto-locks, and manual vault switches
+  /// must always require authentication.
+  final bool allowPersistentAutoUnlock;
+
+  /// Whether biometric / PIN quick-unlock should automatically prompt on
+  /// screen open. Disabled when arriving from an explicit or automatic lock so
+  /// the vault stays locked until the user initiates unlock.
+  final bool autoTriggerQuickUnlock;
+
   @override
   ConsumerState<UnlockVaultScreen> createState() => _UnlockVaultScreenState();
 }
@@ -62,12 +93,16 @@ class UnlockVaultScreen extends ConsumerStatefulWidget {
 class _UnlockVaultScreenState extends ConsumerState<UnlockVaultScreen>
     with RouteAware {
   final _passwordCtrl = TextEditingController();
+  bool _hasPasswordText = false;
   bool _obscurePw = true;
   bool _emptyPassword = false;
   bool _advanced = false;
   bool _isUnlocking = false;
   String? _keyFilePath;
   Uint8List? _keyFileBytes;
+  int? _localFileSizeBytes;
+
+  bool get _canUnlock => !_isUnlocking && (_emptyPassword || _hasPasswordText);
 
   // Quick-unlock availability — reloaded every time the route becomes active.
   bool _pinEnabled = false;
@@ -87,7 +122,27 @@ class _UnlockVaultScreenState extends ConsumerState<UnlockVaultScreen>
   @override
   void initState() {
     super.initState();
+    _passwordCtrl.addListener(_onPasswordChanged);
     _loadQuickUnlockState();
+    unawaited(_loadLocalFileSize());
+  }
+
+  void _onPasswordChanged() {
+    final hasText = _passwordCtrl.text.isNotEmpty;
+    if (hasText != _hasPasswordText && mounted) {
+      setState(() => _hasPasswordText = hasText);
+    }
+  }
+
+  Future<void> _loadLocalFileSize() async {
+    if (widget.record.storageType != 'local') return;
+    try {
+      final file = File(widget.record.databasePath);
+      if (!await file.exists()) return;
+      final size = await file.length();
+      if (!mounted) return;
+      setState(() => _localFileSizeBytes = size);
+    } catch (_) {}
   }
 
   @override
@@ -102,6 +157,7 @@ class _UnlockVaultScreenState extends ConsumerState<UnlockVaultScreen>
   @override
   void dispose() {
     _routeObserver.unsubscribe(this);
+    _passwordCtrl.removeListener(_onPasswordChanged);
     _passwordCtrl.dispose();
     super.dispose();
   }
@@ -116,10 +172,12 @@ class _UnlockVaultScreenState extends ConsumerState<UnlockVaultScreen>
 
     // A valid "stay unlocked" token lets us skip the prompt entirely on cold
     // start. Expired tokens are purged inside this call.
-    final persistentPassword = await svc.getPersistentUnlockPassword(
-      vaultId,
-      maxAge: persistentUnlockMaxAge,
-    );
+    final persistentPassword = widget.allowPersistentAutoUnlock
+        ? await svc.getPersistentUnlockPassword(
+            vaultId,
+            maxAge: persistentUnlockMaxAge,
+          )
+        : null;
 
     final bio = ref.read(biometricAuthServiceProvider);
     final results = await Future.wait([
@@ -145,6 +203,7 @@ class _UnlockVaultScreenState extends ConsumerState<UnlockVaultScreen>
   /// Priority: Persistent ("stay unlocked") → Biometric → PIN → (fall back to
   /// master password input). Runs only once per screen instance.
   void _maybeAutoTriggerQuickUnlock() {
+    if (!widget.autoTriggerQuickUnlock) return;
     if (_hasAutoTriggered) return;
     if (_isUnlocking) return;
     if (_persistentPassword == null && !_biometricEnabled && !_pinEnabled) {
@@ -173,102 +232,133 @@ class _UnlockVaultScreenState extends ConsumerState<UnlockVaultScreen>
   Widget build(BuildContext context) {
     final l = AppL10n.of(context);
     final hasQuickUnlock = _pinEnabled || _biometricEnabled;
+    final topInset = MediaQuery.paddingOf(context).top;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
-    return Scaffold(
-      backgroundColor: _unlockBackground,
-      body: Stack(
-        children: [
-          const _UnlockBackdrop(),
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-                final minHeight = constraints.maxHeight > 46
-                    ? constraints.maxHeight - 46
-                    : 0.0;
-
-                return SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: EdgeInsets.fromLTRB(20, 18, 20, bottomInset + 28),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: minHeight),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _UnlockVaultHeader(
-                          vaultName: widget.record.nickname,
-                          storageType: widget.record.storageType,
-                          onBack: _isUnlocking
-                              ? null
-                              : () => Navigator.of(context).pop(),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: lumenBrandSystemOverlayStyle,
+      child: Scaffold(
+        backgroundColor: _unlockBackground,
+        resizeToAvoidBottomInset: false,
+        body: Stack(
+          children: [
+            const _UnlockBackdrop(),
+            Column(
+              children: [
+                _UnlockVaultHeader(
+                  topInset: topInset,
+                  onBack: _isUnlocking
+                      ? null
+                      : () => Navigator.of(context).pop(),
+                ),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: SingleChildScrollView(
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          padding: EdgeInsets.fromLTRB(
+                            20,
+                            20,
+                            20,
+                            bottomInset + 104,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _UnlockHero(title: l.unlockTitle),
+                              const SizedBox(height: 16),
+                              _CredentialCard(
+                                vaultName: widget.record.nickname,
+                                storageType: widget.record.storageType,
+                                passwordController: _passwordCtrl,
+                                passwordLabel: l.unlockPasswordLabel,
+                                passwordHint: l.unlockPasswordHint,
+                                emptyPasswordLabel: l.unlockEmptyPassword,
+                                advancedLabel: l.unlockAdvancedKeyFile,
+                                keyFileLabel: l.unlockKeyFileLabel,
+                                chooseKeyFileLabel: l.unlockChooseKeyFile,
+                                keyFileName: _keyFilePath
+                                    ?.split(RegExp(r'[/\\]'))
+                                    .last,
+                                obscurePassword: _obscurePw,
+                                emptyPassword: _emptyPassword,
+                                advanced: _advanced,
+                                isUnlocking: _isUnlocking,
+                                onToggleObscure: () {
+                                  setState(() => _obscurePw = !_obscurePw);
+                                },
+                                onEmptyPasswordChanged: (v) {
+                                  setState(() {
+                                    _emptyPassword = v;
+                                    if (v) _passwordCtrl.clear();
+                                  });
+                                },
+                                onAdvancedChanged: (v) =>
+                                    setState(() => _advanced = v),
+                                onPickKeyFile: _pickKeyFile,
+                                onClearKeyFile: () {
+                                  setState(() {
+                                    _keyFilePath = null;
+                                    _keyFileBytes = null;
+                                  });
+                                },
+                                onSubmit: _unlock,
+                              ),
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 220),
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeInCubic,
+                                child: !_isUnlocking && hasQuickUnlock
+                                    ? Padding(
+                                        key: const ValueKey('quick-unlock'),
+                                        padding: const EdgeInsets.only(top: 18),
+                                        child: Center(
+                                          child: _QuickUnlockRail(
+                                            pinEnabled: _pinEnabled,
+                                            biometricEnabled: _biometricEnabled,
+                                            onPinTap: _unlockWithPin,
+                                            onBiometricTap:
+                                                _unlockWithBiometric,
+                                          ),
+                                        ),
+                                      )
+                                    : const SizedBox.shrink(
+                                        key: ValueKey('quick-unlock-empty'),
+                                      ),
+                              ),
+                              const SizedBox(height: 16),
+                              _VaultDetailsCard(
+                                record: widget.record,
+                                fileSizeBytes: _localFileSizeBytes,
+                              ),
+                              const SizedBox(height: 14),
+                              const _ZeroKnowledgeNote(),
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 30),
-                        _UnlockHero(title: l.unlockTitle),
-                        const SizedBox(height: 20),
-                        _CredentialCard(
-                          passwordController: _passwordCtrl,
-                          passwordLabel: l.unlockPasswordLabel,
-                          passwordHint: l.unlockPasswordHint,
-                          emptyPasswordLabel: l.unlockEmptyPassword,
-                          advancedLabel: l.unlockAdvancedKeyFile,
-                          keyFileLabel: l.unlockKeyFileLabel,
-                          chooseKeyFileLabel: l.unlockChooseKeyFile,
-                          keyFileName: _keyFilePath?.split('/').last,
-                          obscurePassword: _obscurePw,
-                          emptyPassword: _emptyPassword,
-                          advanced: _advanced,
-                          isUnlocking: _isUnlocking,
-                          onToggleObscure: () {
-                            setState(() => _obscurePw = !_obscurePw);
-                          },
-                          onEmptyPasswordChanged: (v) {
-                            setState(() {
-                              _emptyPassword = v;
-                              if (v) _passwordCtrl.clear();
-                            });
-                          },
-                          onAdvancedChanged: (v) =>
-                              setState(() => _advanced = v),
-                          onPickKeyFile: _pickKeyFile,
-                          onSubmit: _unlock,
+                      ),
+                      Positioned(
+                        left: 20,
+                        right: 20,
+                        bottom: bottomInset + 20,
+                        child: SafeArea(
+                          top: false,
+                          child: _UnlockPrimaryButton(
+                            label: l.unlockButton,
+                            isLoading: _isUnlocking,
+                            onPressed: _canUnlock ? _unlock : null,
+                          ),
                         ),
-                        const SizedBox(height: 22),
-                        _UnlockPrimaryButton(
-                          label: l.unlockButton,
-                          isLoading: _isUnlocking,
-                          onPressed: _isUnlocking ? null : _unlock,
-                        ),
-                        AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 220),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          child: !_isUnlocking && hasQuickUnlock
-                              ? Padding(
-                                  key: const ValueKey('quick-unlock'),
-                                  padding: const EdgeInsets.only(top: 14),
-                                  child: Center(
-                                    child: _QuickUnlockRail(
-                                      pinEnabled: _pinEnabled,
-                                      biometricEnabled: _biometricEnabled,
-                                      onPinTap: _unlockWithPin,
-                                      onBiometricTap: _unlockWithBiometric,
-                                    ),
-                                  ),
-                                )
-                              : const SizedBox.shrink(
-                                  key: ValueKey('quick-unlock-empty'),
-                                ),
-                        ),
-                        const SizedBox(height: 48),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                );
-              },
+                ),
+              ],
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -451,6 +541,7 @@ class _UnlockVaultScreenState extends ConsumerState<UnlockVaultScreen>
   }
 
   Future<void> _unlock() async {
+    if (!_canUnlock) return;
     final password = _emptyPassword ? '' : _passwordCtrl.text;
     await _unlockWithPassword(password);
   }
@@ -482,141 +573,68 @@ class _UnlockBackdrop extends StatelessWidget {
 }
 
 class _UnlockVaultHeader extends StatelessWidget {
-  const _UnlockVaultHeader({
-    required this.vaultName,
-    required this.storageType,
-    required this.onBack,
-  });
+  const _UnlockVaultHeader({required this.topInset, required this.onBack});
 
-  final String vaultName;
-  final String storageType;
+  final double topInset;
   final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
-    final iconAsset = _unlockVaultStorageIconAsset(storageType);
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return GlassSurface(
-          height: 68,
-          width: constraints.maxWidth,
-          borderRadius: 32,
-          tint: Colors.white.withValues(alpha: 0.38),
-          borderColor: Colors.white.withValues(alpha: 0.72),
-          blurSigma: 14,
-          highlightOpacity: 0.16,
-          quality: GlassQuality.premium,
-          thickness: 36,
-          chromaticAberration: 0.26,
-          lightIntensity: 0.5,
-          saturation: 1.24,
-          ambientStrength: 0.82,
-          shadowOpacity: 0.1,
-          shadowBlurRadius: 30,
-          shadowSpreadRadius: -11,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Stack(
-              alignment: Alignment.center,
+    return LumenBrandHeaderContainer(
+      padding: EdgeInsets.fromLTRB(20, topInset + 14, 20, 16),
+      child: Row(
+        children: [
+          LumenBrandHeaderCircleButton(
+            tooltip: 'Back',
+            icon: Icons.arrow_back_ios_new_rounded,
+            iconSize: 17,
+            onTap: onBack,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 58),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Image.asset(
-                        iconAsset,
-                        width: 22,
-                        height: 22,
-                        fit: BoxFit.contain,
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          vaultName,
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(
-                                color: _unlockText,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 20,
-                                height: 1.1,
-                                letterSpacing: 0,
-                              ),
-                        ),
-                      ),
-                    ],
-                  ),
+                const LumenPassWordmark(
+                  fontSize: 21,
+                  lumenColor: lumenBrandInk,
+                  passColor: lumenBrandPassAccent,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: _HeaderAction(
-                    icon: Icons.chevron_left_rounded,
-                    semanticLabel: 'Back',
-                    onTap: onBack,
-                  ),
-                ),
-                const Align(
-                  alignment: Alignment.centerRight,
-                  child: _HeaderAction(
-                    icon: Icons.shield_outlined,
-                    semanticLabel: 'Vault protected',
+                const SizedBox(height: 3),
+                Text(
+                  'Your Private, Opensource KeePass Password Manager',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 12,
+                    color: lumenBrandMuted,
+                    fontWeight: FontWeight.w500,
+                    height: 1.25,
                   ),
                 ),
               ],
             ),
           ),
-        );
-      },
-    );
-  }
-}
-
-class _HeaderAction extends StatelessWidget {
-  const _HeaderAction({
-    required this.icon,
-    required this.semanticLabel,
-    this.onTap,
-  });
-
-  final IconData icon;
-  final String semanticLabel;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final button = Semantics(
-      label: semanticLabel,
-      button: onTap != null,
-      enabled: onTap != null,
-      child: Container(
-        width: 48,
-        height: 48,
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.42),
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.62)),
-          boxShadow: [
-            BoxShadow(
-              color: _unlockInk.withValues(alpha: 0.08),
-              blurRadius: 18,
-              spreadRadius: -8,
-              offset: const Offset(0, 10),
+          const SizedBox(width: 10),
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: lumenBrandInk.withValues(alpha: 0.12)),
             ),
-          ],
-        ),
-        child: Icon(icon, color: _unlockInk, size: 26),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(11),
+              child: Image.asset(
+                'assets/images/lumenpass-dark.png',
+                width: 44,
+                height: 44,
+                fit: BoxFit.cover,
+              ),
+            ),
+          ),
+        ],
       ),
-    );
-
-    if (onTap == null) return button;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: button,
     );
   }
 }
@@ -633,14 +651,24 @@ class _UnlockHero extends StatelessWidget {
       children: [
         Text(
           title,
-          maxLines: 2,
+          maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
             color: _unlockText,
-            fontSize: 31,
-            fontWeight: FontWeight.w800,
-            height: 1.05,
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            height: 1.15,
             letterSpacing: 0,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Enter your master password to decrypt and open this vault.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: _unlockMuted,
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            height: 1.35,
           ),
         ),
       ],
@@ -650,6 +678,8 @@ class _UnlockHero extends StatelessWidget {
 
 class _CredentialCard extends StatelessWidget {
   const _CredentialCard({
+    required this.vaultName,
+    required this.storageType,
     required this.passwordController,
     required this.passwordLabel,
     required this.passwordHint,
@@ -665,10 +695,13 @@ class _CredentialCard extends StatelessWidget {
     required this.onEmptyPasswordChanged,
     required this.onAdvancedChanged,
     required this.onPickKeyFile,
+    required this.onClearKeyFile,
     required this.onSubmit,
     this.keyFileName,
   });
 
+  final String vaultName;
+  final String storageType;
   final TextEditingController passwordController;
   final String passwordLabel;
   final String passwordHint;
@@ -685,10 +718,24 @@ class _CredentialCard extends StatelessWidget {
   final ValueChanged<bool> onEmptyPasswordChanged;
   final ValueChanged<bool> onAdvancedChanged;
   final VoidCallback onPickKeyFile;
+  final VoidCallback onClearKeyFile;
   final VoidCallback onSubmit;
+
+  String get _storageLabel => switch (storageType) {
+    'googleDrive' => 'Google Drive',
+    'dropbox' => 'Dropbox',
+    'oneDrive' => 'OneDrive',
+    'webdav' => 'WebDAV',
+    'sftp' => 'SFTP',
+    's3' => 'Amazon S3',
+    _ => 'Local',
+  };
 
   @override
   Widget build(BuildContext context) {
+    final iconAsset = _unlockVaultStorageIconAsset(storageType);
+    final radius = BorderRadius.circular(12);
+
     return LayoutBuilder(
       builder: (context, constraints) {
         return AnimatedSize(
@@ -697,64 +744,131 @@ class _CredentialCard extends StatelessWidget {
           alignment: Alignment.topCenter,
           child: Container(
             width: constraints.maxWidth,
-            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
-              boxShadow: [
+              borderRadius: radius,
+              border: Border.all(color: const Color(0xFFE3EAF0)),
+              boxShadow: const [
                 BoxShadow(
-                  color: _unlockInk.withValues(alpha: 0.1),
-                  blurRadius: 30,
-                  spreadRadius: -12,
-                  offset: const Offset(0, 18),
+                  color: Color(0x100A3B48),
+                  blurRadius: 14,
+                  offset: Offset(0, 4),
                 ),
                 BoxShadow(
-                  color: Colors.white.withValues(alpha: 0.85),
-                  blurRadius: 12,
-                  spreadRadius: -4,
-                  offset: const Offset(0, -4),
+                  color: Color(0x08000000),
+                  blurRadius: 4,
+                  offset: Offset(0, 1),
                 ),
               ],
             ),
-            child: Padding(
-              padding: EdgeInsets.zero,
+            child: ClipRRect(
+              borderRadius: radius,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _PanelLabel(passwordLabel),
-                  const SizedBox(height: 10),
-                  _PasswordInput(
-                    controller: passwordController,
-                    hintText: passwordHint,
-                    obscureText: obscurePassword,
-                    enabled: !emptyPassword && !isUnlocking,
-                    onToggleObscure: onToggleObscure,
-                    onSubmitted: onSubmit,
-                  ),
-                  const SizedBox(height: 14),
-                  _SwitchRow(
-                    title: emptyPasswordLabel,
-                    value: emptyPassword,
-                    onChanged: isUnlocking ? null : onEmptyPasswordChanged,
-                  ),
-                  const SizedBox(height: 10),
-                  _SwitchRow(
-                    title: advancedLabel,
-                    value: advanced,
-                    onChanged: isUnlocking ? null : onAdvancedChanged,
-                  ),
-                  if (advanced) ...[
-                    const SizedBox(height: 14),
-                    _PanelLabel(keyFileLabel),
-                    const SizedBox(height: 8),
-                    _KeyFileSelector(
-                      label: keyFileName ?? chooseKeyFileLabel,
-                      hasFile: keyFileName != null,
-                      enabled: !isUnlocking,
-                      onTap: onPickKeyFile,
+                  LumenCardHeader(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
                     ),
-                  ],
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 26,
+                          height: 26,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(7),
+                            border: Border.all(color: lumenBrandBorder),
+                          ),
+                          alignment: Alignment.center,
+                          child: Image.asset(
+                            iconAsset,
+                            width: 16,
+                            height: 16,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            vaultName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: lumenBrandInk,
+                              letterSpacing: 0.1,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.045),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: lumenBrandBorder),
+                          ),
+                          child: Text(
+                            _storageLabel,
+                            style: const TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: lumenBrandMuted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _PasswordInput(
+                          controller: passwordController,
+                          label: passwordLabel,
+                          hintText: passwordHint,
+                          obscureText: obscurePassword,
+                          enabled: !emptyPassword && !isUnlocking,
+                          onToggleObscure: onToggleObscure,
+                          onSubmitted: onSubmit,
+                        ),
+                        const SizedBox(height: 12),
+                        _SwitchRow(
+                          title: emptyPasswordLabel,
+                          value: emptyPassword,
+                          onChanged: isUnlocking
+                              ? null
+                              : onEmptyPasswordChanged,
+                        ),
+                        const SizedBox(height: 4),
+                        _SwitchRow(
+                          title: advancedLabel,
+                          value: advanced,
+                          onChanged: isUnlocking ? null : onAdvancedChanged,
+                        ),
+                        if (advanced) ...[
+                          const SizedBox(height: 12),
+                          _PanelLabel(keyFileLabel),
+                          const SizedBox(height: 8),
+                          _KeyFileSelector(
+                            label: keyFileName ?? chooseKeyFileLabel,
+                            hasFile: keyFileName != null,
+                            enabled: !isUnlocking,
+                            onTap: onPickKeyFile,
+                            onClear: onClearKeyFile,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -788,6 +902,7 @@ class _PanelLabel extends StatelessWidget {
 class _PasswordInput extends StatelessWidget {
   const _PasswordInput({
     required this.controller,
+    required this.label,
     required this.hintText,
     required this.obscureText,
     required this.enabled,
@@ -796,6 +911,7 @@ class _PasswordInput extends StatelessWidget {
   });
 
   final TextEditingController controller;
+  final String label;
   final String hintText;
   final bool obscureText;
   final bool enabled;
@@ -804,92 +920,31 @@ class _PasswordInput extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedOpacity(
-      duration: const Duration(milliseconds: 180),
-      opacity: enabled ? 1 : 0.58,
-      child: Container(
-        height: 54,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          color: _unlockField,
-          borderRadius: BorderRadius.circular(17),
-          border: Border.all(color: _unlockSoftBorder),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.white.withValues(alpha: 0.72),
-              blurRadius: 16,
-              offset: const Offset(0, -6),
-            ),
-            BoxShadow(
-              color: _unlockInk.withValues(alpha: 0.06),
-              blurRadius: 16,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.lock_outline_rounded,
-              size: 18,
-              color: _unlockInk.withValues(alpha: 0.58),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextField(
-                controller: controller,
-                obscureText: obscureText,
-                enabled: enabled,
-                style: const TextStyle(
-                  color: _unlockInk,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0,
-                ),
-                decoration: InputDecoration(
-                  hintText: hintText,
-                  hintStyle: const TextStyle(
-                    color: Color(0xFF879AA2),
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0,
-                  ),
-                  border: InputBorder.none,
-                  isDense: true,
-                  contentPadding: EdgeInsets.zero,
-                ),
-                onSubmitted: (_) => onSubmitted(),
-              ),
-            ),
-            Tooltip(
-              message: obscureText
-                  ? 'Show master password'
-                  : 'Hide master password',
-              child: TextButton.icon(
-                onPressed: enabled ? onToggleObscure : null,
-                style: TextButton.styleFrom(
-                  foregroundColor: _unlockInk.withValues(alpha: 0.72),
-                  disabledForegroundColor: _unlockInk.withValues(alpha: 0.28),
-                  minimumSize: const Size(76, 40),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  visualDensity: VisualDensity.compact,
-                  textStyle: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0,
-                  ),
-                ),
-                icon: Icon(
-                  obscureText
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                  size: 18,
-                ),
-                label: Text(obscureText ? 'Show' : 'Hide'),
-              ),
-            ),
-          ],
+    return LumenTextField(
+      controller: controller,
+      label: label,
+      hintText: hintText,
+      leadingIcon: Icons.lock_outline_rounded,
+      obscureText: obscureText,
+      enabled: enabled,
+      autocorrect: false,
+      enableSuggestions: false,
+      onSubmitted: (_) => onSubmitted(),
+      suffixIcon: Tooltip(
+        message: obscureText ? 'Show master password' : 'Hide master password',
+        child: TextButton.icon(
+          onPressed: enabled ? onToggleObscure : null,
+          style: TextButton.styleFrom(
+            foregroundColor: _unlockMuted,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+          ),
+          icon: Icon(
+            obscureText
+                ? Icons.visibility_outlined
+                : Icons.visibility_off_outlined,
+            size: 18,
+          ),
+          label: Text(obscureText ? 'Show' : 'Hide'),
         ),
       ),
     );
@@ -902,59 +957,121 @@ class _KeyFileSelector extends StatelessWidget {
     required this.hasFile,
     required this.enabled,
     required this.onTap,
+    required this.onClear,
   });
 
   final String label;
   final bool hasFile;
   final bool enabled;
   final VoidCallback onTap;
+  final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(10);
     return Opacity(
       opacity: enabled ? 1 : 0.58,
       child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(17),
+        color: hasFile ? const Color(0xFFF0F8FA) : const Color(0xFFF7FAFC),
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: enabled ? onTap : null,
-          borderRadius: BorderRadius.circular(17),
+          borderRadius: radius,
           child: Container(
-            height: 48,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: _unlockField,
-              borderRadius: BorderRadius.circular(17),
-              border: Border.all(color: _unlockSoftBorder),
+              borderRadius: radius,
+              border: Border.all(
+                color: hasFile
+                    ? _unlockInk.withValues(alpha: 0.32)
+                    : const Color(0xFFD5E2E8),
+              ),
             ),
             child: Row(
               children: [
-                Icon(
-                  Icons.key_rounded,
-                  size: 18,
-                  color: _unlockInk.withValues(alpha: 0.58),
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: hasFile ? _unlockInk : const Color(0xFFE8F1F4),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    hasFile ? Icons.key_rounded : Icons.vpn_key_outlined,
+                    size: 17,
+                    color: hasFile ? Colors.white : _unlockInk,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: hasFile
-                          ? _unlockInk
-                          : _unlockInk.withValues(alpha: 0.5),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: _unlockInk,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          height: 1.2,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        hasFile
+                            ? 'Key file attached · Tap to change'
+                            : 'Select a .keyx or .key file',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: hasFile
+                              ? const Color(0xFF1A7A5E)
+                              : _unlockMuted,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Icon(
-                  Icons.attach_file_rounded,
-                  size: 18,
-                  color: _unlockInk.withValues(alpha: 0.5),
-                ),
+                const SizedBox(width: 8),
+                if (hasFile)
+                  Semantics(
+                    button: true,
+                    label: 'Clear key file',
+                    child: InkWell(
+                      onTap: enabled ? onClear : null,
+                      borderRadius: BorderRadius.circular(999),
+                      child: Container(
+                        width: 26,
+                        height: 26,
+                        decoration: BoxDecoration(
+                          color: _unlockInk.withValues(alpha: 0.08),
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.close_rounded,
+                          size: 15,
+                          color: _unlockInk,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  IgnorePointer(
+                    child: LumenGlassButton.secondary(
+                      label: 'Browse',
+                      compact: true,
+                      onPressed: enabled ? () {} : null,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -977,63 +1094,14 @@ class _UnlockPrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final enabled = onPressed != null;
-
-    return AnimatedOpacity(
-      duration: const Duration(milliseconds: 180),
-      opacity: enabled ? 1 : 0.68,
-      child: Container(
-        height: 58,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: enabled
-                ? const [Color(0xFF105463), _unlockInk, Color(0xFF062F3A)]
-                : [
-                    _unlockInk.withValues(alpha: 0.68),
-                    _unlockInk.withValues(alpha: 0.52),
-                  ],
-          ),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-          boxShadow: [
-            BoxShadow(
-              color: _unlockInk.withValues(alpha: 0.3),
-              blurRadius: 28,
-              spreadRadius: -10,
-              offset: const Offset(0, 18),
-            ),
-          ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
-          child: InkWell(
-            onTap: enabled ? onPressed : null,
-            borderRadius: BorderRadius.circular(20),
-            child: Center(
-              child: isLoading
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: Colors.white,
-                      ),
-                    )
-                  : Text(
-                      label,
-                      style: const TextStyle(
-                        color: Color(0xFFF3FCFF),
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0,
-                      ),
-                    ),
-            ),
-          ),
-        ),
-      ),
+    return LumenGlassButton.primary(
+      label: label,
+      icon: Icons.lock_open_rounded,
+      expanded: true,
+      height: 48,
+      borderRadius: 12,
+      isLoading: isLoading,
+      onPressed: onPressed,
     );
   }
 }
@@ -1057,21 +1125,23 @@ class _SwitchRow extends StatelessWidget {
       opacity: enabled ? 1 : 0.56,
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(10),
         child: InkWell(
           onTap: enabled ? () => onChanged!(!value) : null,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(10),
           child: SizedBox(
-            height: 44,
+            height: 38,
             child: Row(
               children: [
+                _MiniGlassSwitch(value: value, enabled: enabled),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: _unlockMuted,
+                      color: value ? _unlockInk : _unlockMuted,
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
                       height: 1.2,
@@ -1079,7 +1149,6 @@ class _SwitchRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                _MiniGlassSwitch(value: value, enabled: enabled),
               ],
             ),
           ),
@@ -1100,12 +1169,12 @@ class _MiniGlassSwitch extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
-      width: 54,
-      height: 32,
+      width: 44,
+      height: 26,
       padding: const EdgeInsets.all(3),
       alignment: value ? Alignment.centerRight : Alignment.centerLeft,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
         gradient: value
             ? const LinearGradient(
                 begin: Alignment.topLeft,
@@ -1113,27 +1182,27 @@ class _MiniGlassSwitch extends StatelessWidget {
                 colors: [Color(0xFF17697A), _unlockInk],
               )
             : null,
-        color: value ? null : const Color(0xFFE7EDF0),
+        color: value ? null : const Color(0xFFE3EAEF),
         border: Border.all(
           color: value
               ? Colors.white.withValues(alpha: 0.16)
-              : Colors.white.withValues(alpha: 0.88),
+              : const Color(0xFFD2DEE5),
         ),
       ),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
-        width: 26,
-        height: 26,
+        width: 20,
+        height: 20,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: const Color(0xFFFDFEFE),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: enabled ? 0.18 : 0.08),
-              blurRadius: 10,
-              spreadRadius: -4,
-              offset: const Offset(0, 4),
+              color: Colors.black.withValues(alpha: enabled ? 0.16 : 0.08),
+              blurRadius: 6,
+              spreadRadius: -2,
+              offset: const Offset(0, 2),
             ),
           ],
         ),
@@ -1160,23 +1229,21 @@ class _QuickUnlockRail extends StatelessWidget {
     final itemCount = (pinEnabled ? 1 : 0) + (biometricEnabled ? 1 : 0);
     final width = itemCount == 1 ? 58.0 : 118.0;
 
-    return GlassSurface(
+    return Container(
       height: 54,
       width: width,
-      borderRadius: 27,
-      tint: Colors.white.withValues(alpha: 0.4),
-      borderColor: Colors.white.withValues(alpha: 0.7),
-      blurSigma: 12,
-      highlightOpacity: 0.22,
-      quality: GlassQuality.premium,
-      thickness: 34,
-      chromaticAberration: 0.18,
-      lightIntensity: 0.48,
-      saturation: 1.16,
-      ambientStrength: 0.76,
-      shadowOpacity: 0.08,
-      shadowBlurRadius: 22,
-      shadowSpreadRadius: -9,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(27),
+        border: Border.all(color: _unlockSoftBorder),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0A3B48).withValues(alpha: 0.10),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
@@ -1272,168 +1339,153 @@ class _PinEntrySheetState extends State<_PinEntrySheet> {
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            return GlassSurface(
+            return Container(
               height: sheetHeight,
               width: constraints.maxWidth,
-              borderRadius: 30,
-              tint: Colors.white.withValues(alpha: 0.5),
-              borderColor: Colors.white.withValues(alpha: 0.72),
-              blurSigma: 14,
-              highlightOpacity: 0.24,
-              quality: GlassQuality.premium,
-              thickness: 40,
-              chromaticAberration: 0.2,
-              lightIntensity: 0.5,
-              saturation: 1.18,
-              ambientStrength: 0.78,
-              shadowOpacity: 0.16,
-              shadowBlurRadius: 32,
-              shadowSpreadRadius: -10,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(30),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.white.withValues(alpha: 0.28),
-                      Colors.white.withValues(alpha: 0.04),
-                    ],
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: _unlockSoftBorder),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF0A3B48).withValues(alpha: 0.18),
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
                   ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: _unlockInk.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
+                ],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Column(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: _unlockInk.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(2),
                       ),
-                      const SizedBox(height: 18),
-                      const Text(
-                        'Enter your PIN',
+                    ),
+                    const SizedBox(height: 18),
+                    const Text(
+                      'Enter your PIN',
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: _unlockInk,
+                        letterSpacing: 0,
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: List<Widget>.generate(6, (i) {
+                        final filled = i < _digits.length;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 7),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            curve: Curves.easeOutCubic,
+                            width: filled ? 16 : 13,
+                            height: filled ? 16 : 13,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: filled ? _unlockInk : Colors.white,
+                              border: Border.all(
+                                color: filled
+                                    ? _unlockInk
+                                    : _unlockInk.withValues(alpha: 0.22),
+                                width: 1.4,
+                              ),
+                              boxShadow: filled
+                                  ? [
+                                      BoxShadow(
+                                        color: _unlockInk.withValues(
+                                          alpha: 0.18,
+                                        ),
+                                        blurRadius: 8,
+                                        spreadRadius: -2,
+                                      ),
+                                    ]
+                                  : null,
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                    const SizedBox(height: 24),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          for (final row in <List<int>>[
+                            [1, 2, 3],
+                            [4, 5, 6],
+                            [7, 8, 9],
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Row(
+                                children: row
+                                    .map(
+                                      (n) => Expanded(
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                          ),
+                                          child: _PinKey(
+                                            label: '$n',
+                                            onTap: () => _addDigit(n),
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            ),
+                          Row(
+                            children: [
+                              const Expanded(child: SizedBox()),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                  child: _PinKey(
+                                    label: '0',
+                                    onTap: () => _addDigit(0),
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                  child: _PinKey(
+                                    icon: Icons.backspace_outlined,
+                                    enabled: _digits.isNotEmpty,
+                                    onTap: _removeDigit,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text(
+                        'Cancel',
                         style: TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          color: _unlockInk,
+                          color: _unlockMuted,
+                          fontWeight: FontWeight.w700,
                           letterSpacing: 0,
                         ),
                       ),
-                      const SizedBox(height: 22),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: List<Widget>.generate(6, (i) {
-                          final filled = i < _digits.length;
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 7),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 180),
-                              curve: Curves.easeOutCubic,
-                              width: filled ? 16 : 13,
-                              height: filled ? 16 : 13,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: filled ? _unlockInk : Colors.white,
-                                border: Border.all(
-                                  color: filled
-                                      ? _unlockInk
-                                      : _unlockInk.withValues(alpha: 0.22),
-                                  width: 1.4,
-                                ),
-                                boxShadow: filled
-                                    ? [
-                                        BoxShadow(
-                                          color: _unlockInk.withValues(
-                                            alpha: 0.18,
-                                          ),
-                                          blurRadius: 8,
-                                          spreadRadius: -2,
-                                        ),
-                                      ]
-                                    : null,
-                              ),
-                            ),
-                          );
-                        }),
-                      ),
-                      const SizedBox(height: 24),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            for (final row in <List<int>>[
-                              [1, 2, 3],
-                              [4, 5, 6],
-                              [7, 8, 9],
-                            ])
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: Row(
-                                  children: row
-                                      .map(
-                                        (n) => Expanded(
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                            ),
-                                            child: _PinKey(
-                                              label: '$n',
-                                              onTap: () => _addDigit(n),
-                                            ),
-                                          ),
-                                        ),
-                                      )
-                                      .toList(),
-                                ),
-                              ),
-                            Row(
-                              children: [
-                                const Expanded(child: SizedBox()),
-                                Expanded(
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                    ),
-                                    child: _PinKey(
-                                      label: '0',
-                                      onTap: () => _addDigit(0),
-                                    ),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                    ),
-                                    child: _PinKey(
-                                      icon: Icons.backspace_outlined,
-                                      enabled: _digits.isNotEmpty,
-                                      onTap: _removeDigit,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        child: const Text(
-                          'Cancel',
-                          style: TextStyle(
-                            color: _unlockMuted,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             );
@@ -1496,6 +1548,251 @@ class _PinKey extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+// ── Vault details card, quick switcher & security note ────────────────────────
+
+class _VaultDetailsCard extends StatelessWidget {
+  const _VaultDetailsCard({required this.record, required this.fileSizeBytes});
+
+  final DatabaseRecord record;
+  final int? fileSizeBytes;
+
+  Color _storageIconBg(String storageType) => switch (storageType) {
+    'googleDrive' => const Color(0xFFF0F4FF),
+    'dropbox' => const Color(0xFFEFF6FF),
+    'oneDrive' => const Color(0xFFE8F4FD),
+    'webdav' => const Color(0xFFEFF3F8),
+    'sftp' => const Color(0xFFEFF3F8),
+    's3' => const Color(0xFFFFF6E8),
+    _ => const Color(0xFFF3F4F6),
+  };
+
+  String get _fileName {
+    final cloudName = record.cloudFileName?.trim();
+    if (cloudName != null && cloudName.isNotEmpty) return cloudName;
+    final parts = record.databasePath.split(RegExp(r'[/\\]'));
+    return parts.isNotEmpty ? parts.last : record.databasePath;
+  }
+
+  String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  String _formatLastOpened(DateTime? dt) {
+    if (dt == null) return 'First time opening';
+    const months = <String>[
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final local = dt.toLocal();
+    final m = months[local.month - 1];
+    final hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final min = local.minute.toString().padLeft(2, '0');
+    final period = local.hour >= 12 ? 'PM' : 'AM';
+    return '$m ${local.day}, ${local.year} · $hour12:$min $period';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(12);
+    final fileValue = fileSizeBytes != null
+        ? '$_fileName · ${_formatBytes(fileSizeBytes!)}'
+        : _fileName;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: radius,
+        border: Border.all(color: const Color(0xFFE3EAF0)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x100A3B48),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+          BoxShadow(
+            color: Color(0x08000000),
+            blurRadius: 4,
+            offset: Offset(0, 1),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const LumenCardHeader(
+              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 15,
+                    color: _unlockMuted,
+                  ),
+                  SizedBox(width: 8),
+                  Text(
+                    'Vault Details',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: _unlockInk,
+                      letterSpacing: 0.1,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                children: [
+                  _DetailRow(
+                    icon: Icons.description_outlined,
+                    label: 'File',
+                    value: fileValue,
+                  ),
+                  const SizedBox(height: 10),
+                  _DetailRow(
+                    icon: Icons.cloud_outlined,
+                    label: 'Storage',
+                    value: _unlockVaultStorageLabel(record.storageType),
+                    valueLeading: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: _storageIconBg(record.storageType),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      alignment: Alignment.center,
+                      child: Image.asset(
+                        _unlockVaultStorageIconAsset(record.storageType),
+                        width: 14,
+                        height: 14,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _DetailRow(
+                    icon: Icons.schedule_rounded,
+                    label: 'Last Opened',
+                    value: _formatLastOpened(record.lastOpenedAt),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.valueLeading,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final Widget? valueLeading;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 15, color: _unlockMuted),
+        const SizedBox(width: 8),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: _unlockMuted,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              if (valueLeading != null) ...[
+                valueLeading!,
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  value,
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: _unlockText,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ZeroKnowledgeNote extends StatelessWidget {
+  const _ZeroKnowledgeNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE3EAF0)),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.verified_user_outlined, size: 16, color: _unlockMuted),
+          SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              'Decrypted locally on your device. Your master password is never stored or transmitted.',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: _unlockMuted,
+                fontWeight: FontWeight.w500,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

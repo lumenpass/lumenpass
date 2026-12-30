@@ -10,17 +10,84 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
 
+import 'package:mobile/app/app_theme.dart';
 import 'package:mobile/app/routes.dart';
 import 'package:mobile/core/repository/providers.dart';
 import 'package:mobile/core/services/local_storage_service.dart';
 
 import 'package:mobile/features/home/application/home_vault_providers.dart';
 import 'package:mobile/features/home/presentation/home_screen.dart';
+import 'package:mobile/features/home/presentation/password_generator_modal.dart';
+import 'package:mobile/features/home/presentation/vault_settings_modal.dart';
 import 'package:mobile/features/unlock/presentation/unlock_vault_screen.dart';
 import 'package:mobile/features/unlock/presentation/vault_picker_screen.dart';
 import 'package:mobile/l10n/app_localizations.dart';
 
 void main() {
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    final theme = AppTheme.light().copyWith(platform: platform);
+    final tealTrack = paints..rrect(color: const Color(0xFF0A3B48));
+
+    testWidgets('Vault Settings switches use teal when on ($platform)', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localStorageProvider.overrideWithValue(_FakeLocalStorageService()),
+          ],
+          child: _TestApp(
+            theme: theme,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showVaultSettingsModal(context),
+                  child: const Text('Open settings'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Security'));
+      await tester.pumpAndSettle();
+
+      final onSwitch = find.byWidgetPredicate((w) => w is Switch && w.value);
+      expect(onSwitch, findsOneWidget);
+      await tester.ensureVisible(onSwitch);
+      await tester.pumpAndSettle();
+      expect(onSwitch, tealTrack);
+    });
+
+    testWidgets('Password Generator switches use teal when on ($platform)', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _TestApp(
+          theme: theme,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showPasswordGeneratorModal(context),
+                child: const Text('Open generator'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open generator'));
+      await tester.pumpAndSettle();
+
+      final switches = find.byWidgetPredicate((w) => w is Switch && w.value);
+      expect(switches, findsNWidgets(3));
+      for (final toggle in switches.evaluate()) {
+        expect(find.byWidget(toggle.widget), tealTrack);
+      }
+    });
+  }
+
   testWidgets('renders home screen content', (WidgetTester tester) async {
     await tester.pumpWidget(
       const ProviderScope(child: _TestApp(home: HomeScreen())),
@@ -58,6 +125,26 @@ void main() {
     expect(find.bySemanticsLabel('Open actions'), findsOneWidget);
     expect(find.bySemanticsLabel('Search'), findsNothing);
     expect(find.bySemanticsLabel('Add vault'), findsNothing);
+  });
+
+  testWidgets('automatically starts the walkthrough with empty storage', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localStorageProvider.overrideWithValue(_FakeLocalStorageService()),
+        ],
+        child: _TestApp(home: VaultPickerScreen(onUnlocked: () {})),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Your vaults'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Walkthrough step 1 of 3. Your vaults'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('vault picker search filters as the query changes', (
@@ -137,7 +224,7 @@ void main() {
 
     expect(find.text('Unlock Vault'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.chevron_left_rounded));
+    await tester.tap(find.bySemanticsLabel('Back'));
     await tester.pumpAndSettle();
 
     expect(find.text('Search vaults'), findsOneWidget);
@@ -147,14 +234,16 @@ void main() {
 }
 
 class _TestApp extends StatelessWidget {
-  const _TestApp({required this.home, this.routes});
+  const _TestApp({required this.home, this.routes, this.theme});
 
   final Widget home;
   final Map<String, WidgetBuilder>? routes;
+  final ThemeData? theme;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      theme: theme,
       localizationsDelegates: AppL10n.localizationsDelegates,
       supportedLocales: AppL10n.supportedLocales,
       home: home,

@@ -13,6 +13,8 @@ import '../../../core/services/cloud_vault_cache.dart';
 import '../../../core/services/sftp_service.dart';
 import '../../../core/services/s3_service.dart';
 import '../../../core/services/webdav_service.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
+import '../../../core/ui/lumen_text_field.dart';
 import '../application/database_registry.dart';
 import 'cloud_browser_page.dart';
 import 'sftp_config_page.dart';
@@ -27,7 +29,15 @@ const _kBorder = Color(0xFFE3EAF0);
 const _kBg = Color(0xFFF4F9FA);
 const _kDanger = Color(0xFFEF4444);
 
-enum _DuplicateStorage { local, googleDrive, dropbox, oneDrive, webDav, sftp, s3 }
+enum _DuplicateStorage {
+  local,
+  googleDrive,
+  dropbox,
+  oneDrive,
+  webDav,
+  sftp,
+  s3,
+}
 
 /// Full-screen page that duplicates an existing database to a destination of
 /// the user's choice — the local Documents directory / SAF-picked folder,
@@ -118,17 +128,12 @@ class _DuplicateDatabaseModalState
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _kBg,
-      appBar: AppBar(
-        backgroundColor: _kInk,
-        foregroundColor: Colors.white,
-        title: const Text(
-          'Duplicate Database',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.close_rounded),
-          onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
-        ),
+      appBar: LumenBrandAppBar(
+        title: 'Duplicate Database',
+        showClose: true,
+        onLeadingPressed: _isSubmitting
+            ? null
+            : () => Navigator.of(context).pop(),
       ),
       body: SafeArea(
         child: Column(
@@ -139,9 +144,18 @@ class _DuplicateDatabaseModalState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _sectionLabel('New Database Name'),
-                    const SizedBox(height: 8),
-                    _buildNameField(),
+                    LumenTextField(
+                      controller: _nameController,
+                      label: 'New Database Name',
+                      hintText: 'e.g. My Vault Copy',
+                      leadingIcon: Icons.edit_outlined,
+                      enabled: !_isSubmitting,
+                      onChanged: (_) {
+                        if (_errorMessage != null) {
+                          setState(() => _errorMessage = null);
+                        }
+                      },
+                    ),
                     const SizedBox(height: 22),
                     _sectionLabel('Save To'),
                     const SizedBox(height: 10),
@@ -151,8 +165,7 @@ class _DuplicateDatabaseModalState
                       title: 'Local Storage',
                       subtitle: _localDirectory ?? 'App documents folder',
                       action: _TileAction(
-                        label:
-                            _localDirectory == null ? 'Browse' : 'Change',
+                        label: _localDirectory == null ? 'Browse' : 'Change',
                         onTap: _isSubmitting ? null : _pickLocalDirectory,
                       ),
                     ),
@@ -161,11 +174,13 @@ class _DuplicateDatabaseModalState
                       storage: _DuplicateStorage.googleDrive,
                       iconAsset: 'assets/images/google-drive.png',
                       title: 'Google Drive',
-                      configured:
-                          CloudDatabaseService.isGoogleDriveConfigured,
-                      account: ref.watch(cloudGoogleAccountProvider) ??
+                      configured: CloudDatabaseService.isGoogleDriveConfigured,
+                      account:
+                          ref.watch(cloudGoogleAccountProvider) ??
                           CloudDatabaseService
-                              .instance.currentGoogleAccount?.email,
+                              .instance
+                              .currentGoogleAccount
+                              ?.email,
                       folderName: _googleFolderName,
                       isConnecting: _isConnectingGoogle,
                       onConnect: _connectGoogle,
@@ -216,8 +231,7 @@ class _DuplicateDatabaseModalState
                       onConnect: _connectWebDav,
                       onDisconnect: _disconnectWebDav,
                       onPickFolder: _pickWebDavFolder,
-                      notConfiguredMessage:
-                          'WebDAV is always available.',
+                      notConfiguredMessage: 'WebDAV is always available.',
                     ),
                     const SizedBox(height: 8),
                     _buildCloudStorageOption(
@@ -231,8 +245,7 @@ class _DuplicateDatabaseModalState
                       onConnect: _connectSftp,
                       onDisconnect: _disconnectSftp,
                       onPickFolder: _pickSftpFolder,
-                      notConfiguredMessage:
-                          'SFTP is always available.',
+                      notConfiguredMessage: 'SFTP is always available.',
                     ),
                     const SizedBox(height: 8),
                     _buildCloudStorageOption(
@@ -246,8 +259,7 @@ class _DuplicateDatabaseModalState
                       onConnect: _connectS3,
                       onDisconnect: _disconnectS3,
                       onPickFolder: _pickS3Folder,
-                      notConfiguredMessage:
-                          'Amazon S3 is always available.',
+                      notConfiguredMessage: 'Amazon S3 is always available.',
                     ),
                     if (_errorMessage != null) ...[
                       const SizedBox(height: 16),
@@ -275,37 +287,6 @@ class _DuplicateDatabaseModalState
     );
   }
 
-  Widget _buildNameField() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _kBorder),
-      ),
-      child: TextField(
-        controller: _nameController,
-        enabled: !_isSubmitting,
-        style: const TextStyle(
-          color: _kInk,
-          fontSize: 15,
-          fontWeight: FontWeight.w500,
-        ),
-        onChanged: (_) {
-          if (_errorMessage != null) {
-            setState(() => _errorMessage = null);
-          }
-        },
-        decoration: const InputDecoration(
-          hintText: 'e.g. My Vault Copy',
-          hintStyle: TextStyle(color: _kMuted, fontSize: 14),
-          contentPadding:
-              EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          border: InputBorder.none,
-        ),
-      ),
-    );
-  }
-
   Widget _buildStorageOption({
     required _DuplicateStorage storage,
     required String iconAsset,
@@ -327,9 +308,9 @@ class _DuplicateDatabaseModalState
           onTap: (_isSubmitting || disabled)
               ? null
               : () => setState(() {
-                    _storage = storage;
-                    _errorMessage = null;
-                  }),
+                  _storage = storage;
+                  _errorMessage = null;
+                }),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
@@ -416,20 +397,10 @@ class _DuplicateDatabaseModalState
 
   Widget _buildActionButton(_TileAction action) {
     final enabled = action.onTap != null && !_isSubmitting;
-    return OutlinedButton(
+    return LumenGlassButton.secondary(
+      label: action.label,
+      compact: true,
       onPressed: enabled ? action.onTap : null,
-      style: OutlinedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        foregroundColor: _kInk,
-        side: BorderSide(color: _kBorder),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-        ),
-      ),
-      child: Text(
-        action.label,
-        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-      ),
     );
   }
 
@@ -467,42 +438,23 @@ class _DuplicateDatabaseModalState
         child: Row(
           children: [
             Expanded(
-              child: OutlinedButton(
-                onPressed:
-                    _isSubmitting ? null : () => Navigator.of(context).pop(),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _kInk,
-                  side: const BorderSide(color: _kBorder),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: const Text('Cancel'),
+              child: LumenGlassButton.secondary(
+                label: 'Cancel',
+                expanded: true,
+                height: 46,
+                onPressed: _isSubmitting
+                    ? null
+                    : () => Navigator.of(context).pop(),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: FilledButton(
+              child: LumenGlassButton.primary(
+                label: 'Duplicate',
+                expanded: true,
+                height: 46,
+                isLoading: _isSubmitting,
                 onPressed: _isSubmitting ? null : _submit,
-                style: FilledButton.styleFrom(
-                  backgroundColor: _kInk,
-                  disabledBackgroundColor: _kMuted.withValues(alpha: 0.4),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: _isSubmitting
-                    ? const SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Text('Duplicate'),
               ),
             ),
           ],
@@ -597,7 +549,8 @@ class _DuplicateDatabaseModalState
     try {
       await CloudDatabaseService.instance.connectGoogle();
       if (!mounted) return;
-      final email = ref.read(cloudGoogleAccountProvider) ??
+      final email =
+          ref.read(cloudGoogleAccountProvider) ??
           CloudDatabaseService.instance.currentGoogleAccount?.email;
       if (email != null && email.isNotEmpty) {
         setState(() {
@@ -677,8 +630,10 @@ class _DuplicateDatabaseModalState
         await CloudDatabaseService.instance.connectGoogle();
       } catch (e) {
         if (!mounted) return;
-        setState(() => _errorMessage =
-            'Google sign-in failed: ${e.toString().replaceFirst('Exception: ', '')}');
+        setState(
+          () => _errorMessage =
+              'Google sign-in failed: ${e.toString().replaceFirst('Exception: ', '')}',
+        );
         return;
       }
       if (CloudDatabaseService.instance.currentGoogleAccount == null) return;
@@ -709,8 +664,10 @@ class _DuplicateDatabaseModalState
         await CloudDatabaseService.instance.connectDropbox();
       } catch (e) {
         if (!mounted) return;
-        setState(() => _errorMessage =
-            'Dropbox connection failed: ${e.toString().replaceFirst('Exception: ', '')}');
+        setState(
+          () => _errorMessage =
+              'Dropbox connection failed: ${e.toString().replaceFirst('Exception: ', '')}',
+        );
         return;
       }
       if (CloudDatabaseService.instance.currentDropboxToken == null) return;
@@ -742,7 +699,8 @@ class _DuplicateDatabaseModalState
     try {
       await CloudDatabaseService.instance.connectOneDrive();
       if (!mounted) return;
-      final email = ref.read(cloudOneDriveAccountProvider) ??
+      final email =
+          ref.read(cloudOneDriveAccountProvider) ??
           CloudDatabaseService.instance.currentGoogleAccount?.email;
       if (email != null && email.isNotEmpty) {
         setState(() {
@@ -781,8 +739,10 @@ class _DuplicateDatabaseModalState
         await CloudDatabaseService.instance.connectOneDrive();
       } catch (e) {
         if (!mounted) return;
-        setState(() => _errorMessage =
-            'OneDrive sign-in failed: ${e.toString().replaceFirst('Exception: ', '')}');
+        setState(
+          () => _errorMessage =
+              'OneDrive sign-in failed: ${e.toString().replaceFirst('Exception: ', '')}',
+        );
         return;
       }
       if (CloudDatabaseService.instance.currentGoogleAccount == null) return;
@@ -815,8 +775,7 @@ class _DuplicateDatabaseModalState
       final config = await Navigator.of(context).push<WebDavConfig>(
         MaterialPageRoute<WebDavConfig>(
           builder: (_) => WebDavConfigPage(
-            initialConfig:
-                CloudDatabaseService.instance.currentWebDavConfig,
+            initialConfig: CloudDatabaseService.instance.currentWebDavConfig,
           ),
         ),
       );
@@ -826,7 +785,8 @@ class _DuplicateDatabaseModalState
       }
       await CloudDatabaseService.instance.connectWebDav(config);
       if (!mounted) return;
-      final account = ref.read(cloudWebDavAccountProvider) ?? config.accountLabel;
+      final account =
+          ref.read(cloudWebDavAccountProvider) ?? config.accountLabel;
       if (account.isNotEmpty) {
         setState(() {
           _storage = _DuplicateStorage.webDav;
@@ -861,8 +821,7 @@ class _DuplicateDatabaseModalState
   Future<void> _pickWebDavFolder() async {
     if (CloudDatabaseService.instance.currentWebDavConfig == null) {
       if (!mounted) return;
-      setState(
-          () => _errorMessage = 'WebDAV not configured. Connect first.');
+      setState(() => _errorMessage = 'WebDAV not configured. Connect first.');
       return;
     }
 
@@ -1034,26 +993,26 @@ class _DuplicateDatabaseModalState
   Future<void> _submit() async {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
-      setState(() =>
-          _errorMessage = 'Enter a name for the duplicated database.');
+      setState(
+        () => _errorMessage = 'Enter a name for the duplicated database.',
+      );
       return;
     }
 
     switch (_storage) {
       case _DuplicateStorage.local:
         if (_localDirectory == null || _localDirectory!.isEmpty) {
-          setState(
-              () => _errorMessage = 'Choose a destination folder first.');
+          setState(() => _errorMessage = 'Choose a destination folder first.');
           return;
         }
         break;
       case _DuplicateStorage.googleDrive:
         if (!CloudDatabaseService.isGoogleDriveConfigured) {
-          setState(
-              () => _errorMessage = 'Google Drive is not configured.');
+          setState(() => _errorMessage = 'Google Drive is not configured.');
           return;
         }
-        final email = ref.read(cloudGoogleAccountProvider) ??
+        final email =
+            ref.read(cloudGoogleAccountProvider) ??
             CloudDatabaseService.instance.currentGoogleAccount?.email;
         if (email == null || email.isEmpty) {
           setState(() => _errorMessage = 'Connect Google Drive first.');
@@ -1220,7 +1179,9 @@ class _DuplicateDatabaseModalState
     await Directory(p.dirname(destination)).create(recursive: true);
     await File(destination).writeAsBytes(bytes, flush: true);
 
-    return ref.read(databaseRegistryProvider.notifier).addDatabase(
+    return ref
+        .read(databaseRegistryProvider.notifier)
+        .addDatabase(
           nickname: name,
           databasePath: destination,
           storageType: 'local',
@@ -1247,7 +1208,9 @@ class _DuplicateDatabaseModalState
     await Directory(p.dirname(cachePath)).create(recursive: true);
     await File(cachePath).writeAsBytes(bytes, flush: true);
 
-    return ref.read(databaseRegistryProvider.notifier).addDatabase(
+    return ref
+        .read(databaseRegistryProvider.notifier)
+        .addDatabase(
           nickname: name,
           databasePath: cachePath,
           storageType: 'googleDrive',
@@ -1268,10 +1231,11 @@ class _DuplicateDatabaseModalState
     final normalisedFolder = folder.isEmpty || folder == '/'
         ? ''
         : (folder.endsWith('/')
-            ? folder.substring(0, folder.length - 1)
-            : folder);
-    final dropboxPath =
-        normalisedFolder.isEmpty ? '/$fileName' : '$normalisedFolder/$fileName';
+              ? folder.substring(0, folder.length - 1)
+              : folder);
+    final dropboxPath = normalisedFolder.isEmpty
+        ? '/$fileName'
+        : '$normalisedFolder/$fileName';
     await CloudDatabaseService.instance.uploadToDropbox(bytes, dropboxPath);
 
     final cachePath = await cloudDatabaseCachePath(
@@ -1282,7 +1246,9 @@ class _DuplicateDatabaseModalState
     await Directory(p.dirname(cachePath)).create(recursive: true);
     await File(cachePath).writeAsBytes(bytes, flush: true);
 
-    return ref.read(databaseRegistryProvider.notifier).addDatabase(
+    return ref
+        .read(databaseRegistryProvider.notifier)
+        .addDatabase(
           nickname: name,
           databasePath: cachePath,
           storageType: 'dropbox',
@@ -1311,7 +1277,9 @@ class _DuplicateDatabaseModalState
     await Directory(p.dirname(cachePath)).create(recursive: true);
     await File(cachePath).writeAsBytes(bytes, flush: true);
 
-    return ref.read(databaseRegistryProvider.notifier).addDatabase(
+    return ref
+        .read(databaseRegistryProvider.notifier)
+        .addDatabase(
           nickname: name,
           databasePath: cachePath,
           storageType: 'oneDrive',
@@ -1330,11 +1298,8 @@ class _DuplicateDatabaseModalState
     final defaultPath =
         CloudDatabaseService.instance.currentWebDavConfig?.rootPath ?? '/';
     final baseFolder = folder.isEmpty || folder == '/' ? defaultPath : folder;
-    final remotePath = await CloudDatabaseService.instance.uploadNewFileToWebDav(
-      bytes,
-      baseFolder,
-      fileName,
-    );
+    final remotePath = await CloudDatabaseService.instance
+        .uploadNewFileToWebDav(bytes, baseFolder, fileName);
 
     final cachePath = await cloudDatabaseCachePath(
       storageType: 'webdav',
@@ -1344,7 +1309,9 @@ class _DuplicateDatabaseModalState
     await Directory(p.dirname(cachePath)).create(recursive: true);
     await File(cachePath).writeAsBytes(bytes, flush: true);
 
-    return ref.read(databaseRegistryProvider.notifier).addDatabase(
+    return ref
+        .read(databaseRegistryProvider.notifier)
+        .addDatabase(
           nickname: name,
           databasePath: cachePath,
           storageType: 'webdav',
@@ -1377,7 +1344,9 @@ class _DuplicateDatabaseModalState
     await Directory(p.dirname(cachePath)).create(recursive: true);
     await File(cachePath).writeAsBytes(bytes, flush: true);
 
-    return ref.read(databaseRegistryProvider.notifier).addDatabase(
+    return ref
+        .read(databaseRegistryProvider.notifier)
+        .addDatabase(
           nickname: name,
           databasePath: cachePath,
           storageType: 'sftp',
@@ -1393,8 +1362,7 @@ class _DuplicateDatabaseModalState
   }) async {
     final fileName = '$safeName.kdbx';
     final folder = (_s3FolderPath ?? '').trim();
-    final defaultPath =
-        S3Service.instance.currentRootPath ?? '';
+    final defaultPath = S3Service.instance.currentRootPath ?? '';
     final baseFolder = folder.isEmpty || folder == '/' ? defaultPath : folder;
     final key = await CloudDatabaseService.instance.uploadNewFileToS3(
       bytes,
@@ -1410,7 +1378,9 @@ class _DuplicateDatabaseModalState
     await Directory(p.dirname(cachePath)).create(recursive: true);
     await File(cachePath).writeAsBytes(bytes, flush: true);
 
-    return ref.read(databaseRegistryProvider.notifier).addDatabase(
+    return ref
+        .read(databaseRegistryProvider.notifier)
+        .addDatabase(
           nickname: name,
           databasePath: cachePath,
           storageType: 's3',

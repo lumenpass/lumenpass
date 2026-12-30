@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:kdbx/kdbx.dart' as native;
 import 'package:lumenpass_core/lumenpass_core.dart';
@@ -49,6 +50,36 @@ void main() {
 
       repository.closeDatabase();
       expect(repository.currentDatabase, isNull);
+    });
+
+    test('setting TOTP preserves attachments when saved and reopened',
+        () async {
+      const url = 'otpauth://totp/Example?secret=JBSWY3DPEHPK3PXP';
+      final entry = await repository.createEntry(
+        groupUuid: repository.rootGroupUuid!,
+        fields: const [
+          EntryField(key: AppKdbxFieldKeys.title, value: 'Example'),
+        ],
+        attachments: [
+          EntryAttachment(
+              fileName: 'notes.txt', bytes: Uint8List.fromList([1, 2, 3])),
+        ],
+      );
+
+      await repository.setEntryTotp(entryUuid: entry.uuid, otpAuthUrl: url);
+      final saved = await repository.saveDatabase();
+      repository.closeDatabase();
+      await repository.openDatabase(
+        databasePath: saved.path,
+        password: 'correct horse battery staple',
+      );
+
+      final updated = repository.currentDatabase!.entries.single;
+      expect(updated.otpAuthUrl, url);
+      expect(updated.fieldByKey(AppKdbxFieldKeys.otpAuth)?.isProtected, isTrue);
+      final attachments = await repository.getEntryAttachments(updated.uuid);
+      expect(attachments.single.name, 'notes.txt');
+      expect(attachments.single.bytes, [1, 2, 3]);
     });
 
     test('restoring a trashed entry returns it to its original category',

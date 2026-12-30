@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/services/cloud_database_service.dart';
 
 import '../../../core/ui/app_snack_bar.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 
 import '../../unlock/presentation/webdav_config_page.dart';
 import '../../unlock/presentation/sftp_config_page.dart';
@@ -528,19 +529,11 @@ class _PrimaryButton extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
-    return FilledButton.icon(
+    return LumenGlassButton.primary(
+      label: label,
+      icon: icon,
+      compact: true,
       onPressed: onTap,
-      icon: Icon(icon, size: 16),
-      label: Text(
-        label,
-        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-      ),
-      style: FilledButton.styleFrom(
-        backgroundColor: _kInk,
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-      ),
     );
   }
 }

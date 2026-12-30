@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_tabler_icons/flutter_tabler_icons.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -17,14 +18,17 @@ import '../../../core/services/app_runtime_info.dart';
 import '../../../core/services/biometric_auth_service.dart';
 
 import '../../../core/ui/app_snack_bar.dart';
+import '../../../core/ui/app_svg_icons.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
+import '../../../core/ui/lumen_text_field.dart';
 import '../../../l10n/app_localizations.dart';
 
 void showVaultSettingsModal(BuildContext context) {
-  showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (_) => const _VaultSettingsSheet(),
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      fullscreenDialog: true,
+      builder: (_) => const _VaultSettingsScreen(),
+    ),
   );
 }
 
@@ -63,6 +67,8 @@ class _SettingsItem {
     required this.icon,
     required this.iconColor,
     this.isExternal = false,
+    this.disabled = false,
+    this.warningNotice,
   });
 
   final _SettingsSectionId id;
@@ -71,6 +77,8 @@ class _SettingsItem {
   final IconData icon;
   final Color iconColor;
   final bool isExternal;
+  final bool disabled;
+  final String? warningNotice;
 }
 
 class _SettingsSection {
@@ -120,6 +128,8 @@ List<_SettingsSection> _settingsSections(AppL10n l) => [
         subtitle: l.settingsBackupSubtitle,
         icon: Icons.cloud_sync_outlined,
         iconColor: const Color(0xFF10B981),
+        disabled: true,
+        warningNotice: 'Coming soon in the next build.',
       ),
     ],
   ),
@@ -146,120 +156,79 @@ List<_SettingsSection> _settingsSections(AppL10n l) => [
 ];
 
 // ──────────────────────────────────────────────────────────────────────────────
-// Sheet
+// Settings overview
 // ──────────────────────────────────────────────────────────────────────────────
 
-class _VaultSettingsSheet extends StatelessWidget {
-  const _VaultSettingsSheet();
+class _VaultSettingsScreen extends StatelessWidget {
+  const _VaultSettingsScreen();
 
   @override
   Widget build(BuildContext context) {
     final l = AppL10n.of(context);
     final sections = _settingsSections(l);
-    return DraggableScrollableSheet(
-      initialChildSize: 0.92,
-      minChildSize: 0.5,
-      maxChildSize: 0.97,
-      builder: (context, scrollController) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: _kBackground,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: Column(
-            children: [
-              // ── Header ──────────────────────────────────────────────────
-              Container(
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-                ),
-                child: Column(
-                  children: [
-                    const SizedBox(height: 8),
-                    Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFD1D1D6),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Text(
-                            l.settingsTitle,
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                              color: _kLabel,
-                            ),
-                          ),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: GestureDetector(
-                              onTap: () => Navigator.of(context).pop(),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFEEEEF0),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Text(
-                                  l.commonDone,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w500,
-                                    color: _kLabel,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Divider(height: 1, thickness: 0.5, color: _kDivider),
-                  ],
-                ),
-              ),
-
-              // ── Scrollable list ──────────────────────────────────────────
-              Expanded(
-                child: ListView(
-                  controller: scrollController,
-                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
-                  children: [
-                    for (var i = 0; i < sections.length; i++) ...[
-                      _SectionHeader(sections[i].title),
-                      _SettingsGroup(items: sections[i].items),
-                      if (i < sections.length - 1) const SizedBox(height: 18),
-                    ],
-                    const SizedBox(height: 24),
-                    const _FooterNote(),
-                  ],
-                ),
-              ),
+    return Scaffold(
+      backgroundColor: _kBackground,
+      appBar: _settingsAppBar(l.settingsTitle, showClose: true),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
+          children: [
+            for (var i = 0; i < sections.length; i++) ...[
+              _SectionHeader(sections[i].title),
+              _SettingsGroup(items: sections[i].items),
+              if (i < sections.length - 1) const SizedBox(height: 18),
             ],
-          ),
-        );
-      },
+            const SizedBox(height: 24),
+            const _FooterNote(),
+          ],
+        ),
+      ),
     );
   }
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
-// Group (card with multiple rows)
+// Shared Settings chrome
 // ──────────────────────────────────────────────────────────────────────────────
+
+PreferredSizeWidget _settingsAppBar(String title, {bool showClose = false}) {
+  return LumenBrandAppBar(title: title, showClose: showClose);
+}
+
+class _SettingsCard extends StatelessWidget {
+  const _SettingsCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    const radius = BorderRadius.all(Radius.circular(8));
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x100A3B48),
+            blurRadius: 14,
+            offset: Offset(0, 4),
+          ),
+          BoxShadow(
+            color: Color(0x08000000),
+            blurRadius: 4,
+            offset: Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Material(
+        color: _kCard,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: child,
+      ),
+    );
+  }
+}
 
 class _SettingsGroup extends StatelessWidget {
   const _SettingsGroup({required this.items});
@@ -268,11 +237,7 @@ class _SettingsGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: _kCard,
-        borderRadius: BorderRadius.circular(14),
-      ),
+    return _SettingsCard(
       child: Column(
         children: List.generate(items.length, (index) {
           final item = items[index];
@@ -345,15 +310,51 @@ class _SettingsRow extends StatelessWidget {
     }
   }
 
+  static const List<double> _kGrayscaleMatrix = <double>[
+    0.2126,
+    0.7152,
+    0.0722,
+    0,
+    0,
+    0.2126,
+    0.7152,
+    0.0722,
+    0,
+    0,
+    0.2126,
+    0.7152,
+    0.0722,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+  ];
+
   @override
   Widget build(BuildContext context) {
+    final disabled = item.disabled;
+    Widget leadingIcon = _SettingsSectionIcon(
+      sectionId: item.id,
+      fallbackIcon: item.icon,
+      fallbackColor: item.iconColor,
+    );
+    if (disabled) {
+      leadingIcon = Opacity(
+        opacity: 0.48,
+        child: ColorFiltered(
+          colorFilter: const ColorFilter.matrix(_kGrayscaleMatrix),
+          child: leadingIcon,
+        ),
+      );
+    }
+
     return Column(
       children: [
         InkWell(
-          onTap: () => _handleTap(context),
-          borderRadius: isLast
-              ? const BorderRadius.vertical(bottom: Radius.circular(14))
-              : BorderRadius.zero,
+          onTap: disabled ? null : () => _handleTap(context),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(
@@ -361,10 +362,7 @@ class _SettingsRow extends StatelessWidget {
               children: [
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
-                  child: _SettingsListIcon(
-                    icon: item.icon,
-                    color: item.iconColor,
-                  ),
+                  child: leadingIcon,
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -373,36 +371,76 @@ class _SettingsRow extends StatelessWidget {
                     children: [
                       Text(
                         item.label,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
-                          color: _kLabel,
+                          color: disabled ? const Color(0xFF94A3B8) : _kLabel,
                           height: 1.25,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         item.subtitle,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: _kSecondaryLabel,
+                          color: disabled
+                              ? const Color(0xFFA0AEB8)
+                              : _kSecondaryLabel,
                           height: 1.3,
                         ),
                       ),
+                      if (item.warningNotice != null) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF4E5),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFFAD49B)),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.info_outline_rounded,
+                                size: 13,
+                                color: Color(0xFFD97706),
+                              ),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  item.warningNotice!,
+                                  style: const TextStyle(
+                                    color: Color(0xFFB45309),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.2,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Icon(
-                    item.isExternal
-                        ? Icons.open_in_new_rounded
-                        : Icons.chevron_right_rounded,
-                    size: 18,
-                    color: _kChevron,
+                if (!disabled) ...[
+                  const SizedBox(width: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Icon(
+                      item.isExternal
+                          ? Icons.open_in_new_rounded
+                          : Icons.chevron_right_rounded,
+                      size: 18,
+                      color: _kChevron,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
@@ -414,6 +452,37 @@ class _SettingsRow extends StatelessWidget {
           ),
       ],
     );
+  }
+}
+
+class _SettingsSectionIcon extends StatelessWidget {
+  const _SettingsSectionIcon({
+    required this.sectionId,
+    required this.fallbackIcon,
+    required this.fallbackColor,
+  });
+
+  final _SettingsSectionId sectionId;
+  final IconData fallbackIcon;
+  final Color fallbackColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget? svgIcon = switch (sectionId) {
+      _SettingsSectionId.general => const SettingsGeneralSvgIcon(size: 32),
+      _SettingsSectionId.security => const SettingsSecuritySvgIcon(size: 32),
+      _SettingsSectionId.autofill => const SettingsAutoFillSvgIcon(size: 32),
+      _SettingsSectionId.backup => const SettingsBackupSvgIcon(size: 32),
+      _SettingsSectionId.about => const SettingsAboutSvgIcon(size: 32),
+      _SettingsSectionId.rate => const SettingsRateSvgIcon(size: 32),
+      _SettingsSectionId.advanced => null,
+    };
+
+    if (svgIcon != null) {
+      return SizedBox(width: 34, height: 34, child: Center(child: svgIcon));
+    }
+
+    return _SettingsListIcon(icon: fallbackIcon, color: fallbackColor);
   }
 }
 
@@ -429,7 +498,7 @@ class _SettingsListIcon extends StatelessWidget {
       width: 34,
       height: 34,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(6),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -517,8 +586,12 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
     final selected = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (_) =>
-          _OptionPickerSheet(title: title, options: options, current: current),
+      builder: (_) => _EnumPickerSheet<String>(
+        title: title,
+        options: options,
+        current: current,
+        labelFor: (value) => value,
+      ),
     );
     if (selected != null) {
       setState(() => _values[key] = selected);
@@ -530,32 +603,13 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
     final title = _titleFor(widget.section);
     return Scaffold(
       backgroundColor: _kBackground,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        surfaceTintColor: Colors.white,
-        centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(Icons.chevron_left_rounded, color: _kBlue, size: 28),
-          onPressed: () => Navigator.of(context).maybePop(),
+      appBar: _settingsAppBar(title),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
+          children: _buildSectionContent(),
         ),
-        title: Text(
-          title,
-          style: const TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-            color: _kLabel,
-          ),
-        ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(0.5),
-          child: Divider(height: 0.5, thickness: 0.5, color: _kDivider),
-        ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
-        children: _buildSectionContent(),
       ),
     );
   }
@@ -622,6 +676,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _ValueRow(
             icon: Icons.language_rounded,
             iconColor: const Color(0xFF0EA5E9),
+            svgAsset: 'assets/icons/settings_language.svg',
             title: l.generalLanguage,
             value: languageLabel,
             onTap: () async {
@@ -653,6 +708,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _ValueRow(
             icon: Icons.tab_rounded,
             iconColor: const Color(0xFF14B8A6),
+            svgAsset: 'assets/icons/settings_default_tab.svg',
             title: l.generalDefaultTab,
             value: defaultTabLabel,
             onTap: () async {
@@ -684,6 +740,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _ValueRow(
             icon: Icons.history_rounded,
             iconColor: const Color(0xFFF59E0B),
+            svgAsset: 'assets/icons/settings_quick_vault.svg',
             title: l.generalQuickVaultSelection,
             value: quickVaultLabel,
             onTap: () async {
@@ -747,6 +804,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _AsyncToggleRow(
             icon: Icons.pin_rounded,
             iconColor: const Color(0xFF5856D6),
+            svgAsset: 'assets/icons/settings_pin_unlock.svg',
             title: 'PIN unlock',
 
             getValue: () => vaultId == null
@@ -799,6 +857,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _ValueRow(
             icon: Icons.lock_clock_rounded,
             iconColor: const Color(0xFF007AFF),
+            svgAsset: 'assets/icons/settings_auto_lock.svg',
             title: 'Auto-lock',
             value: security.autoLock.label,
             onTap: () async {
@@ -830,6 +889,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _ToggleRow(
             icon: Icons.credit_card_rounded,
             iconColor: const Color(0xFF5856D6),
+            leadingWidget: const CreditCardItemTypeSvgIcon(size: 26),
             title: 'Hide full credit card number',
             subtitle: 'Show only the first 4 and last 3 digits when viewing',
             value: security.hideCreditCardNumber,
@@ -844,6 +904,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _ValueRow(
             icon: Icons.content_paste_off_rounded,
             iconColor: const Color(0xFFFF9500),
+            svgAsset: 'assets/icons/settings_clear_clipboard.svg',
             title: 'Clear clipboard',
             value: security.clipboardClear.label,
             onTap: () async {
@@ -1097,7 +1158,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
                 final selected = await showModalBottomSheet<String>(
                   context: context,
                   backgroundColor: Colors.transparent,
-                  builder: (_) => _OptionPickerSheet(
+                  builder: (_) => _EnumPickerSheet<String>(
                     title: 'Match detection',
                     options: const [
                       'Base domain',
@@ -1107,6 +1168,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
                       'Regex',
                     ],
                     current: prefs.matchMode,
+                    labelFor: (value) => value,
                   ),
                 );
                 if (selected != null) {
@@ -1236,6 +1298,18 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _ChevronRow(
             icon: Icons.code_rounded,
             iconColor: const Color(0xFFFF9500),
+            leading: SizedBox.square(
+              dimension: 32,
+              child: Center(
+                child: SvgPicture.asset(
+                  'assets/icons/github.svg',
+                  width: 26,
+                  height: 26,
+                  excludeFromSemantics: true,
+                ),
+              ),
+            ),
+
             title: 'Source code & Apache-2.0 license',
             subtitle: 'github.com/lumenpass/lumenpass',
             isExternal: true,
@@ -1245,6 +1319,17 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
           _ChevronRow(
             icon: Icons.language_rounded,
             iconColor: const Color(0xFF34C759),
+            leading: SizedBox.square(
+              dimension: 32,
+              child: Center(
+                child: SvgPicture.asset(
+                  'assets/icons/website.svg',
+                  width: 26,
+                  height: 26,
+                  excludeFromSemantics: true,
+                ),
+              ),
+            ),
             title: 'Website',
             subtitle: 'https://www.lumenpass.app',
             isExternal: true,
@@ -1414,11 +1499,7 @@ class _DetailGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: _kCard,
-        borderRadius: BorderRadius.circular(14),
-      ),
+    return _SettingsCard(
       child: Column(
         children: List.generate(children.length, (i) {
           final isLast = i == children.length - 1;
@@ -1470,7 +1551,7 @@ class _LeadingIcon extends StatelessWidget {
       width: 32,
       height: 32,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(6),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -1501,6 +1582,8 @@ class _ToggleRow extends StatelessWidget {
     required this.value,
     this.onChanged,
     this.subtitle,
+    this.svgAsset,
+    this.leadingWidget,
   });
 
   final IconData icon;
@@ -1509,6 +1592,8 @@ class _ToggleRow extends StatelessWidget {
   final String? subtitle;
   final bool value;
   final ValueChanged<bool>? onChanged;
+  final String? svgAsset;
+  final Widget? leadingWidget;
 
   @override
   Widget build(BuildContext context) {
@@ -1516,7 +1601,18 @@ class _ToggleRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       child: Row(
         children: [
-          _LeadingIcon(icon: icon, color: iconColor),
+          if (leadingWidget != null)
+            SizedBox(width: 30, height: 30, child: Center(child: leadingWidget))
+          else if (svgAsset != null)
+            SizedBox(
+              width: 30,
+              height: 30,
+              child: Center(
+                child: SvgPicture.asset(svgAsset!, width: 26, height: 26),
+              ),
+            )
+          else
+            _LeadingIcon(icon: icon, color: iconColor),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -1539,12 +1635,7 @@ class _ToggleRow extends StatelessWidget {
               ],
             ),
           ),
-          Switch.adaptive(
-            value: value,
-            onChanged: onChanged,
-            activeTrackColor: const Color(0xFF34C759),
-            inactiveTrackColor: const Color(0xFFD1D7DD),
-          ),
+          Switch(value: value, onChanged: onChanged),
         ],
       ),
     );
@@ -1558,6 +1649,7 @@ class _ValueRow extends StatelessWidget {
     required this.title,
     required this.value,
     required this.onTap,
+    this.svgAsset,
   });
 
   final IconData icon;
@@ -1565,6 +1657,7 @@ class _ValueRow extends StatelessWidget {
   final String title;
   final String value;
   final VoidCallback onTap;
+  final String? svgAsset;
 
   @override
   Widget build(BuildContext context) {
@@ -1574,7 +1667,16 @@ class _ValueRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            _LeadingIcon(icon: icon, color: iconColor),
+            if (svgAsset != null)
+              SizedBox(
+                width: 30,
+                height: 30,
+                child: Center(
+                  child: SvgPicture.asset(svgAsset!, width: 26, height: 26),
+                ),
+              )
+            else
+              _LeadingIcon(icon: icon, color: iconColor),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
@@ -1601,6 +1703,7 @@ class _ChevronRow extends StatelessWidget {
     required this.iconColor,
     required this.title,
     required this.onTap,
+    this.leading,
     this.subtitle,
     this.titleColor = _kLabel,
     this.showChevron = true,
@@ -1609,6 +1712,7 @@ class _ChevronRow extends StatelessWidget {
 
   final IconData icon;
   final Color iconColor;
+  final Widget? leading;
   final String title;
   final String? subtitle;
   final Color titleColor;
@@ -1624,7 +1728,7 @@ class _ChevronRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            _LeadingIcon(icon: icon, color: iconColor),
+            leading ?? _LeadingIcon(icon: icon, color: iconColor),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -1762,58 +1866,52 @@ Future<bool?> _confirmDisableUnlock(
   context: context,
   builder: (ctx) => Dialog(
     insetPadding: const EdgeInsets.symmetric(horizontal: 22),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-    child: Padding(
-      padding: const EdgeInsets.all(24),
+    backgroundColor: _kCard,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+    clipBehavior: Clip.antiAlias,
+    child: SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Disable $method unlock?',
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: _kLabel,
+          _SettingsModalHeader('Disable $method unlock?'),
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  description,
+                  style: const TextStyle(fontSize: 14, color: _kSecondaryLabel),
+                ),
+                const SizedBox(height: 22),
+                Row(
+                  children: [
+                    Expanded(
+                      child: LumenGlassButton.secondary(
+                        label: 'Cancel',
+                        expanded: true,
+                        height: 46,
+                        onPressed: () => Navigator.of(ctx).pop(false),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(ctx).pop(true),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFFDC2626),
+                          minimumSize: const Size.fromHeight(46),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ),
+                        child: const Text('Disable'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            description,
-            style: const TextStyle(fontSize: 14, color: _kSecondaryLabel),
-          ),
-          const SizedBox(height: 22),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => Navigator.of(ctx).pop(false),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _kLabel,
-                    side: const BorderSide(color: _kDivider),
-                    minimumSize: const Size.fromHeight(46),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: const Text('Cancel'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton(
-                  onPressed: () => Navigator.of(ctx).pop(true),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFDC2626),
-                    minimumSize: const Size.fromHeight(46),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: const Text('Disable'),
-                ),
-              ),
-            ],
           ),
         ],
       ),
@@ -1917,6 +2015,7 @@ class _BiometricToggleRowState extends ConsumerState<_BiometricToggleRow> {
       child: _ToggleRow(
         icon: Icons.fingerprint_rounded,
         iconColor: const Color(0xFF34C759),
+        svgAsset: 'assets/icons/settings_biometric.svg',
         title: 'Biometric unlock',
         subtitle: subtitle,
         value: _enabled,
@@ -1935,11 +2034,13 @@ class _AsyncToggleRow extends StatefulWidget {
     required this.title,
     required this.getValue,
     this.onChanged,
+    this.svgAsset,
   });
 
   final IconData icon;
   final Color iconColor;
   final String title;
+  final String? svgAsset;
 
   final Future<bool> Function() getValue;
   final Future<void> Function(bool)? onChanged;
@@ -1976,6 +2077,7 @@ class _AsyncToggleRowState extends State<_AsyncToggleRow> {
       child: _ToggleRow(
         icon: widget.icon,
         iconColor: widget.iconColor,
+        svgAsset: widget.svgAsset,
         title: widget.title,
         value: _value,
         onChanged: disabled
@@ -2024,99 +2126,63 @@ class _PasswordConfirmSheetState extends State<_PasswordConfirmSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
+    return _SettingsSheet(
+      title: 'Confirm your password',
       child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-        ),
-        child: Container(
-          decoration: const BoxDecoration(
-            color: _kBackground,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFD1D1D6),
-                    borderRadius: BorderRadius.circular(2),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Enter your master password to enable this unlock method.',
+              style: TextStyle(fontSize: 14, color: _kSecondaryLabel),
+            ),
+            const SizedBox(height: 16),
+            LumenTextField(
+              controller: _ctrl,
+              label: 'Master password',
+              leadingIcon: Icons.lock_outline_rounded,
+              obscureText: _obscure,
+              autofocus: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              onSubmitted: (_) => _submit(),
+              suffixIcon: IconButton(
+                tooltip: _obscure
+                    ? 'Show master password'
+                    : 'Hide master password',
+                icon: Icon(
+                  _obscure
+                      ? Icons.visibility_rounded
+                      : Icons.visibility_off_rounded,
+                  color: _kSecondaryLabel,
+                  size: 20,
+                ),
+                onPressed: () => setState(() => _obscure = !_obscure),
+              ),
+            ),
+            const SizedBox(height: 16),
+            LumenGlassButton.primary(
+              label: 'Confirm',
+              expanded: true,
+              height: 48,
+              onPressed: _submitting ? null : _submit,
+            ),
+            const SizedBox(height: 8),
+            Center(
+              child: TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                style: TextButton.styleFrom(
+                  foregroundColor: _kSecondaryLabel,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(6),
                   ),
                 ),
+                child: const Text('Cancel'),
               ),
-              const SizedBox(height: 16),
-              const Text(
-                'Confirm your password',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
-                  color: _kLabel,
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Enter your master password to enable this unlock method.',
-                style: TextStyle(fontSize: 14, color: _kSecondaryLabel),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _ctrl,
-                obscureText: _obscure,
-                autofocus: true,
-                onSubmitted: (_) => _submit(),
-                decoration: InputDecoration(
-                  hintText: 'Master password',
-                  filled: true,
-                  fillColor: _kCard,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
-                  ),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _obscure
-                          ? Icons.visibility_off_rounded
-                          : Icons.visibility_rounded,
-                      color: _kSecondaryLabel,
-                      size: 20,
-                    ),
-                    onPressed: () => setState(() => _obscure = !_obscure),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: FilledButton(
-                  onPressed: _submitting ? null : _submit,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF0A3B48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: const Text('Confirm'),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Center(
-                child: TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text(
-                    'Cancel',
-                    style: TextStyle(color: _kSecondaryLabel),
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -2187,145 +2253,124 @@ class _PinSetupSheetState extends State<_PinSetupSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Container(
-        decoration: const BoxDecoration(
-          color: _kBackground,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 8),
-            Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: const Color(0xFFD1D1D6),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              _isConfirmStep ? 'Confirm your PIN' : 'Create your PIN',
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: _kLabel,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              _isConfirmStep
-                  ? 'Re-enter your 6-digit PIN to confirm'
-                  : 'Choose a 6-digit PIN for quick unlock',
-              style: const TextStyle(fontSize: 13, color: _kSecondaryLabel),
-            ),
-            const SizedBox(height: 28),
-            // Dot indicators
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List<Widget>.generate(6, (i) {
-                final filled = i < _digits.length;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 7),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    width: 14,
-                    height: 14,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
+    return _SettingsSheet(
+      title: _isConfirmStep ? 'Confirm your PIN' : 'Create your PIN',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 14),
+          Text(
+            _isConfirmStep
+                ? 'Re-enter your 6-digit PIN to confirm'
+                : 'Choose a 6-digit PIN for quick unlock',
+            style: const TextStyle(fontSize: 13, color: _kSecondaryLabel),
+          ),
+          const SizedBox(height: 28),
+          // Dot indicators
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List<Widget>.generate(6, (i) {
+              final filled = i < _digits.length;
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 7),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: 14,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: _mismatch
+                        ? const Color(0xFFEF4444)
+                        : filled
+                        ? _kBlue
+                        : Colors.transparent,
+                    border: Border.all(
                       color: _mismatch
                           ? const Color(0xFFEF4444)
                           : filled
                           ? _kBlue
-                          : Colors.transparent,
-                      border: Border.all(
-                        color: _mismatch
-                            ? const Color(0xFFEF4444)
-                            : filled
-                            ? _kBlue
-                            : _kDivider,
-                        width: 1.5,
-                      ),
+                          : _kDivider,
+                      width: 1.5,
                     ),
                   ),
-                );
-              }),
-            ),
-            if (_mismatch) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'PINs do not match — try again',
-                style: TextStyle(fontSize: 12, color: Color(0xFFEF4444)),
-              ),
-            ],
-            const SizedBox(height: 24),
-            // Numpad
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Column(
-                children: [
-                  for (final row in <List<int>>[
-                    [1, 2, 3],
-                    [4, 5, 6],
-                    [7, 8, 9],
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Row(
-                        children: row
-                            .map(
-                              (n) => Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                  ),
-                                  child: _PinKey(
-                                    label: '$n',
-                                    onTap: () => _addDigit(n),
-                                  ),
-                                ),
-                              ),
-                            )
-                            .toList(),
-                      ),
-                    ),
-                  Row(
-                    children: [
-                      const Expanded(child: SizedBox()),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          child: _PinKey(label: '0', onTap: () => _addDigit(0)),
-                        ),
-                      ),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          child: _PinKey(
-                            icon: TablerIcons.backspace,
-                            onTap: _removeDigit,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text(
-                      'Cancel',
-                      style: TextStyle(color: _kSecondaryLabel),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-              ),
+                ),
+              );
+            }),
+          ),
+          if (_mismatch) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'PINs do not match — try again',
+              style: TextStyle(fontSize: 12, color: Color(0xFFEF4444)),
             ),
           ],
-        ),
+          const SizedBox(height: 24),
+          // Numpad
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              children: [
+                for (final row in <List<int>>[
+                  [1, 2, 3],
+                  [4, 5, 6],
+                  [7, 8, 9],
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Row(
+                      children: row
+                          .map(
+                            (n) => Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                ),
+                                child: _PinKey(
+                                  label: '$n',
+                                  onTap: () => _addDigit(n),
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ),
+                Row(
+                  children: [
+                    const Expanded(child: SizedBox()),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: _PinKey(label: '0', onTap: () => _addDigit(0)),
+                      ),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: _PinKey(
+                          icon: TablerIcons.backspace,
+                          onTap: _removeDigit,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  style: TextButton.styleFrom(
+                    foregroundColor: _kSecondaryLabel,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                  child: const Text('Cancel'),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -2341,10 +2386,10 @@ class _PinKey extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: _kCard,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(6),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(6),
         child: SizedBox(
           height: 58,
           child: Center(
@@ -2367,111 +2412,70 @@ class _PinKey extends StatelessWidget {
 
 // ──────────────────────────────────────────────────────────────────────────────
 
-class _OptionPickerSheet extends StatelessWidget {
-  const _OptionPickerSheet({
-    required this.title,
-    required this.options,
-    required this.current,
-  });
+class _SettingsModalHeader extends StatelessWidget {
+  const _SettingsModalHeader(this.title, {this.showHandle = false});
 
   final String title;
-  final List<String> options;
-  final String current;
+  final bool showHandle;
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Container(
-        decoration: const BoxDecoration(
-          color: _kBackground,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 8),
+    return LumenCardHeader(
+      padding: EdgeInsets.zero,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (showHandle)
             Container(
+              margin: const EdgeInsets.only(top: 8),
               width: 36,
               height: 4,
               decoration: BoxDecoration(
-                color: const Color(0xFFD1D1D6),
+                color: const Color(0xFFCCCCCC),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-            const SizedBox(height: 14),
-            Text(
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            child: Text(
               title,
+              textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 17,
-                fontWeight: FontWeight.w600,
-                color: _kLabel,
+                fontWeight: FontWeight.w700,
+                color: lumenBrandInk,
               ),
             ),
-            const SizedBox(height: 14),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: _kCard,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Column(
-                  children: List.generate(options.length, (i) {
-                    final option = options[i];
-                    final selected = option == current;
-                    final isLast = i == options.length - 1;
-                    return Column(
-                      children: [
-                        InkWell(
-                          onTap: () => Navigator.of(context).pop(option),
-                          borderRadius: isLast
-                              ? const BorderRadius.vertical(
-                                  bottom: Radius.circular(14),
-                                )
-                              : BorderRadius.zero,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 14,
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    option,
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      color: _kLabel,
-                                    ),
-                                  ),
-                                ),
-                                if (selected)
-                                  const Icon(
-                                    Icons.check_rounded,
-                                    size: 20,
-                                    color: _kBlue,
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (!isLast)
-                          const Padding(
-                            padding: EdgeInsets.only(left: 16),
-                            child: Divider(
-                              height: 1,
-                              thickness: 0.5,
-                              color: _kDivider,
-                            ),
-                          ),
-                      ],
-                    );
-                  }),
-                ),
-              ),
-            ),
-          ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsSheet extends StatelessWidget {
+  const _SettingsSheet({required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: Material(
+        color: _kBackground,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+        clipBehavior: Clip.antiAlias,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _SettingsModalHeader(title, showHandle: true),
+              Flexible(child: SingleChildScrollView(child: child)),
+            ],
+          ),
         ),
       ),
     );
@@ -2493,98 +2497,50 @@ class _EnumPickerSheet<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Container(
-        decoration: const BoxDecoration(
-          color: _kBackground,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 8),
-            Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: const Color(0xFFD1D1D6),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                color: _kLabel,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: _kCard,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Column(
-                  children: List.generate(options.length, (i) {
-                    final option = options[i];
-                    final selected = option == current;
-                    final isLast = i == options.length - 1;
-                    return Column(
+    return _SettingsSheet(
+      title: title,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+        child: _SettingsCard(
+          child: Column(
+            children: [
+              for (var i = 0; i < options.length; i++) ...[
+                InkWell(
+                  onTap: () => Navigator.of(context).pop(options[i]),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    child: Row(
                       children: [
-                        InkWell(
-                          onTap: () => Navigator.of(context).pop(option),
-                          borderRadius: isLast
-                              ? const BorderRadius.vertical(
-                                  bottom: Radius.circular(14),
-                                )
-                              : BorderRadius.zero,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 14,
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    labelFor(option),
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      color: _kLabel,
-                                    ),
-                                  ),
-                                ),
-                                if (selected)
-                                  const Icon(
-                                    Icons.check_rounded,
-                                    size: 20,
-                                    color: _kBlue,
-                                  ),
-                              ],
+                        Expanded(
+                          child: Text(
+                            labelFor(options[i]),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              color: _kLabel,
                             ),
                           ),
                         ),
-                        if (!isLast)
-                          const Padding(
-                            padding: EdgeInsets.only(left: 16),
-                            child: Divider(
-                              height: 1,
-                              thickness: 0.5,
-                              color: _kDivider,
-                            ),
+                        if (options[i] == current)
+                          const Icon(
+                            Icons.check_rounded,
+                            size: 20,
+                            color: _kBlue,
                           ),
                       ],
-                    );
-                  }),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ],
+                if (i < options.length - 1)
+                  const Padding(
+                    padding: EdgeInsetsDirectional.only(start: 16),
+                    child: Divider(height: 1, thickness: 0.5, color: _kDivider),
+                  ),
+              ],
+            ],
+          ),
         ),
       ),
     );

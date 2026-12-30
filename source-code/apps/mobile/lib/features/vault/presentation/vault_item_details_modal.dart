@@ -5,10 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tabler_icons/flutter_tabler_icons.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/repository/providers.dart';
 import '../../../core/ui/app_snack_bar.dart';
+import '../../../core/ui/app_svg_icons.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 import '../application/vault_items_list_providers.dart';
 import '../../../features/settings/application/vault_security_provider.dart';
 import 'vault_create_item.dart';
@@ -19,24 +20,142 @@ const _totpService = TOTPService();
 OverlayEntry? _copyToastEntry;
 Timer? _copyToastTimer;
 
+const _kDetailBg = Color(0xFFF4F9FA);
+const _kDetailInk = Color(0xFF0A3B48);
+const _kDetailText = Color(0xFF0B1F26);
+const _kDetailMuted = Color(0xFF5C7680);
+const _kDetailBorder = Color(0xFFCFDCE3);
+const _kDetailDivider = Color(0xFFDCE6EC);
+const _kDetailCardHeaderBg = Color(0xFFEDF3F6);
+const _kDetailCardRadius = 8.0;
+const _kDetailCardShadows = <BoxShadow>[
+  BoxShadow(
+    color: Color(0x100A3B48),
+    blurRadius: 14,
+    offset: Offset(0, 4),
+  ),
+  BoxShadow(
+    color: Color(0x08000000),
+    blurRadius: 4,
+    offset: Offset(0, 1),
+  ),
+];
+
 Future<void> showItemDetailsModal(
   BuildContext context, {
   required KdbxEntry entry,
   String? categoryName,
-}) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (_) => _ItemDetailsSheet(entry: entry, categoryName: categoryName),
-  );
+}) async {
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  OverlayEntry? loadingEntry;
+  void removeLoadingOverlay() {
+    loadingEntry?.remove();
+    loadingEntry = null;
+  }
+
+  if (overlay != null) {
+    loadingEntry = OverlayEntry(
+      builder: (_) => const _OpeningItemLoadingOverlay(),
+    );
+    overlay.insert(loadingEntry!);
+    // Yield one frame so the loading indicator paints immediately before
+    // building and laying out the item details bottom sheet.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!context.mounted) {
+      removeLoadingOverlay();
+      return;
+    }
+  }
+
+  try {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _ItemDetailsSheet(
+        entry: entry,
+        categoryName: categoryName,
+        onFullyAppeared: removeLoadingOverlay,
+      ),
+    );
+  } finally {
+    removeLoadingOverlay();
+  }
+}
+
+class _OpeningItemLoadingOverlay extends StatelessWidget {
+  const _OpeningItemLoadingOverlay();
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Material(
+        color: Colors.black.withValues(alpha: 0.18),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFFFFFFFF),
+                  Color(0xFFFCFCFC),
+                  Color(0xFFF2F2F2),
+                ],
+                stops: [0.0, 0.55, 1.0],
+              ),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: Colors.black.withValues(alpha: 0.10),
+                width: 0.8,
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x22000000),
+                  blurRadius: 18,
+                  offset: Offset(0, 6),
+                ),
+              ],
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: lumenBrandInk,
+                  ),
+                ),
+                SizedBox(width: 12),
+                Text(
+                  'Opening item…',
+                  style: TextStyle(
+                    color: lumenBrandInk,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _ItemDetailsSheet extends ConsumerStatefulWidget {
-  const _ItemDetailsSheet({required this.entry, this.categoryName});
+  const _ItemDetailsSheet({
+    required this.entry,
+    this.categoryName,
+    this.onFullyAppeared,
+  });
 
   final KdbxEntry entry;
   final String? categoryName;
+  final VoidCallback? onFullyAppeared;
 
   @override
   ConsumerState<_ItemDetailsSheet> createState() => _ItemDetailsSheetState();
@@ -54,6 +173,8 @@ class _ItemDetailsSheetState extends ConsumerState<_ItemDetailsSheet> {
   );
   final Set<String> _revealedFieldKeys = <String>{};
   late KdbxEntry _entry;
+  bool _notifiedAppeared = false;
+  Animation<double>? _routeAnimation;
 
   @override
   void initState() {
@@ -62,6 +183,7 @@ class _ItemDetailsSheetState extends ConsumerState<_ItemDetailsSheet> {
     _syncTotpTicker();
     _recordLastUsed();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final hide = ref
           .read(vaultSecuritySettingsProvider)
           .hidePasswordsByDefault;
@@ -72,7 +194,34 @@ class _ItemDetailsSheetState extends ConsumerState<_ItemDetailsSheet> {
             .map((f) => f.key);
         setState(() => _revealedFieldKeys.addAll(fields));
       }
+      _bindRouteAppearanceListener();
     });
+  }
+
+  void _bindRouteAppearanceListener() {
+    if (_notifiedAppeared) return;
+    final animation = ModalRoute.of(context)?.animation;
+    if (animation == null || animation.status == AnimationStatus.completed) {
+      _notifyFullyAppeared();
+      return;
+    }
+    _routeAnimation = animation;
+    animation.addStatusListener(_handleRouteAnimationStatus);
+  }
+
+  void _handleRouteAnimationStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed ||
+        status == AnimationStatus.dismissed) {
+      _notifyFullyAppeared();
+    }
+  }
+
+  void _notifyFullyAppeared() {
+    if (_notifiedAppeared) return;
+    _notifiedAppeared = true;
+    _routeAnimation?.removeStatusListener(_handleRouteAnimationStatus);
+    _routeAnimation = null;
+    widget.onFullyAppeared?.call();
   }
 
   void _syncTotpTicker() {
@@ -99,18 +248,29 @@ class _ItemDetailsSheetState extends ConsumerState<_ItemDetailsSheet> {
     if (uuid.isEmpty) {
       return;
     }
-    unawaited(() async {
-      try {
-        final repository = ref.read(kdbxRepositoryProvider);
-        if (!repository.hasOpenDatabase) {
+    // Defer until after the modal sheet slide-up animation completes so the
+    // tap-to-open transition renders immediately without competing with
+    // Riverpod list re-sorts on large vaults.
+    unawaited(
+      Future<void>.delayed(const Duration(milliseconds: 350), () async {
+        if (!mounted) {
           return;
         }
-        await repository.touchEntryLastUsedAt(uuid);
-        publishAndScheduleSave(ref, repository, immediate: false);
-      } catch (_) {
-        // Best-effort: never surface usage-tracking failures to the user.
-      }
-    }());
+        try {
+          final repository = ref.read(kdbxRepositoryProvider);
+          if (!repository.hasOpenDatabase) {
+            return;
+          }
+          await repository.touchEntryLastUsedAt(uuid);
+          if (!mounted) {
+            return;
+          }
+          publishAndScheduleSave(ref, repository, immediate: false);
+        } catch (_) {
+          // Best-effort: never surface usage-tracking failures to the user.
+        }
+      }),
+    );
   }
 
   KdbxEntry? _findEntryByUuid(KdbxDatabase database, String uuid) {
@@ -176,6 +336,7 @@ class _ItemDetailsSheetState extends ConsumerState<_ItemDetailsSheet> {
 
   @override
   void dispose() {
+    _notifyFullyAppeared();
     _ticker?.cancel();
     _totpTime.dispose();
     super.dispose();
@@ -189,29 +350,81 @@ class _ItemDetailsSheetState extends ConsumerState<_ItemDetailsSheet> {
       vaultSecuritySettingsProvider.select((s) => s.hideCreditCardNumber),
     );
     final category = (widget.categoryName ?? '').trim();
-    final fields = <_FieldVm>[
-      if (category.isNotEmpty)
-        const _FieldVm(
-          key: 'category',
-          label: 'Category',
-          value: '',
-          isSecret: false,
-          icon: TablerIcons.folder,
-          iconColor: Color(0xFF5D79C2),
-          labelColor: Color(0xFF5D79C2),
-        ).copyWith(value: category),
-      ..._buildDesktopLikeFields(entry: entry, now: DateTime.now()),
-    ];
+    final allFields = _buildDesktopLikeFields(
+      entry: entry,
+      now: DateTime.now(),
+    );
+    final primaryFields = allFields
+        .where((f) => !f.isCustom && !f.isNotes)
+        .toList(growable: false);
+    final customFields = allFields
+        .where((f) => f.isCustom)
+        .toList(growable: false);
+    final notesField = allFields.where((f) => f.isNotes).firstOrNull;
     final title = entry.title.trim().isEmpty
         ? '(Untitled)'
         : entry.title.trim();
     final hasPasskey = entryHasPasskeyChip(entry);
     final canScanOtp = itemType == VaultItemType.login;
-    final website = (entry.url ?? '').trim();
-    final canOpenUrl = website.isNotEmpty;
+    final hasTotp = entryHasTotp(entry);
     final sheetHeight = MediaQuery.sizeOf(context).height;
     final safeTop = MediaQuery.paddingOf(context).top;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
+
+    final (primaryTitle, primaryIcon) = switch (itemType) {
+      VaultItemType.login => ('Credentials', Icons.key_rounded),
+      VaultItemType.creditCard => ('Card Details', TablerIcons.credit_card),
+      VaultItemType.bankAccount => ('Bank Details', TablerIcons.building_bank),
+      VaultItemType.identity => ('Identity Details', TablerIcons.id),
+      VaultItemType.sshKey => ('SSH Key', Icons.terminal_rounded),
+      VaultItemType.document => ('Document Details', Icons.description_outlined),
+      VaultItemType.apiCredential => ('API Credential', Icons.code_rounded),
+      VaultItemType.server => ('Server Details', Icons.dns_outlined),
+      VaultItemType.wifiPassword => ('Wi-Fi Details', Icons.wifi_rounded),
+      VaultItemType.passport => ('Passport Details', Icons.badge_outlined),
+      VaultItemType.secureNote => ('Details', Icons.notes_rounded),
+    };
+
+    Widget buildFieldWidget(_FieldVm field, bool showBottomBorder) {
+      final isRevealed = _revealedFieldKeys.contains(field.key);
+      if (field.key == 'totp' && field.otpAuthUrl != null) {
+        return _LiveTotpFieldRow(
+          time: _totpTime,
+          otpAuthUrl: field.otpAuthUrl!,
+          showBottomBorder: showBottomBorder,
+          onCopy: () => _copyFieldValue(context, field: field, ref: ref),
+        );
+      }
+      return _DesktopLikeFieldRow(
+        icon: field.icon,
+        iconColor: field.iconColor,
+        labelColor: field.labelColor,
+        label: field.label,
+        countdownSeconds: field.countdownSeconds,
+        countdownPeriodSeconds: field.countdownPeriodSeconds,
+        value: field.isSecret && !isRevealed
+            ? '••••••••••••'
+            : (field.isCardNumber && hideCardNumber
+                  ? maskCreditCardNumberForDisplay(field.value)
+                  : field.value),
+        isSecret: field.isSecret,
+        isRevealed: isRevealed,
+        isMultiline: field.isNotes,
+        showBottomBorder: showBottomBorder,
+        onToggleReveal: field.isSecret
+            ? () {
+                setState(() {
+                  if (isRevealed) {
+                    _revealedFieldKeys.remove(field.key);
+                  } else {
+                    _revealedFieldKeys.add(field.key);
+                  }
+                });
+              }
+            : null,
+        onCopy: () => _copyFieldValue(context, field: field, ref: ref),
+      );
+    }
 
     return SafeArea(
       top: false,
@@ -219,14 +432,12 @@ class _ItemDetailsSheetState extends ConsumerState<_ItemDetailsSheet> {
       child: SizedBox(
         height: sheetHeight,
         child: Padding(
-          padding: EdgeInsets.only(top: safeTop + 60),
+          padding: EdgeInsets.only(top: safeTop + 44),
           child: Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(16),
-              ),
-              boxShadow: const <BoxShadow>[
+            decoration: const BoxDecoration(
+              color: _kDetailBg,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+              boxShadow: <BoxShadow>[
                 BoxShadow(
                   color: Color(0x290A2F3D),
                   blurRadius: 24,
@@ -236,213 +447,189 @@ class _ItemDetailsSheetState extends ConsumerState<_ItemDetailsSheet> {
             ),
             child: Column(
               children: [
+                // ── Identity Header ─────────────────────────────────────────
                 Container(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 14, 12),
                   decoration: const BoxDecoration(
-                    color: Colors.white,
+                    gradient: lumenCardHeaderGradient,
                     borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(16),
+                      top: Radius.circular(18),
                     ),
                     border: Border(
-                      bottom: BorderSide(color: Color(0xFFE1EAF0)),
+                      bottom: BorderSide(color: Color(0xFFE0E0E0), width: 0.9),
                     ),
                   ),
-                  child: Stack(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Center(
-                              child: Container(
-                                width: 38,
-                                height: 4,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFD2DCE2),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    _TopActionIcon(
-                                      icon: TablerIcons.qrcode,
-                                      enabled: canScanOtp,
-                                      tooltip: 'Scan QR Code',
-                                      onTap: _handleTotpAction,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    _TopActionIcon(
-                                      icon: TablerIcons.pencil,
-                                      tooltip: 'Edit item',
-                                      onTap: () {
-                                        Navigator.of(context).pop();
-                                        showEditItemModal(
-                                          context,
-                                          entry: entry,
-                                        );
-                                      },
-                                    ),
-                                    const SizedBox(width: 6),
-                                    _TopActionIcon(
-                                      icon: TablerIcons.external_link,
-                                      enabled: canOpenUrl,
-                                      tooltip: 'Open URL',
-                                      onTap: () async {
-                                        var target = website;
-                                        if (!target.startsWith('http://') &&
-                                            !target.startsWith('https://')) {
-                                          target = 'https://$target';
-                                        }
-                                        final uri = Uri.tryParse(target);
-                                        if (uri == null) {
-                                          _showCopyToast(
-                                            context,
-                                            'Invalid URL',
-                                          );
-                                          return;
-                                        }
-                                        await launchUrl(
-                                          uri,
-                                          mode: LaunchMode.externalApplication,
-                                        );
-                                      },
-                                    ),
-                                  ],
-                                ),
-                                const Spacer(),
-                                _HeaderCloseButton(
-                                  onTap: () => Navigator.of(context).pop(),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            _EntryTitleCard(entry: entry, title: title),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    children: [
-                      if (hasPasskey) ...[
-                        const SizedBox(height: 10),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: _PasskeyBanner(
-                            onRemove: () {
-                              AppSnackBar.info(
-                                context,
-                                'Passkey remove action will be wired next',
-                              );
-                            },
+                      Center(
+                        child: Container(
+                          width: 36,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFCEDCE3),
+                            borderRadius: BorderRadius.circular(999),
                           ),
                         ),
-                        const SizedBox(height: 10),
-                      ],
-                      for (var i = 0; i < fields.length; i++)
-                        Builder(
-                          builder: (_) {
-                            final field = fields[i];
-                            final isRevealed = _revealedFieldKeys.contains(
-                              field.key,
-                            );
-                            final showBottomBorder = i < fields.length - 1;
-                            // The TOTP row ticks every second; scope the
-                            // rebuild to that single leaf via the notifier so
-                            // the rest of the sheet stays still.
-                            if (field.key == 'totp' &&
-                                field.otpAuthUrl != null) {
-                              return _LiveTotpFieldRow(
-                                time: _totpTime,
-                                otpAuthUrl: field.otpAuthUrl!,
-                                showBottomBorder: showBottomBorder,
-                                onCopy: () => _copyFieldValue(
-                                  context,
-                                  field: field,
-                                  ref: ref,
-                                ),
-                              );
-                            }
-                            return _DesktopLikeFieldRow(
-                              icon: field.icon,
-                              iconColor: field.iconColor,
-                              labelColor: field.labelColor,
-                              label: field.label,
-                              countdownSeconds: field.countdownSeconds,
-                              countdownPeriodSeconds:
-                                  field.countdownPeriodSeconds,
-                              value: field.isSecret && !isRevealed
-                                  ? '••••••••••••'
-                                  : (field.isCardNumber && hideCardNumber
-                                        ? maskCreditCardNumberForDisplay(
-                                            field.value,
-                                          )
-                                        : field.value),
-                              isSecret: field.isSecret,
-                              isRevealed: isRevealed,
-                              showBottomBorder: showBottomBorder,
-                              onToggleReveal: field.isSecret
-                                  ? () {
-                                      setState(() {
-                                        if (isRevealed) {
-                                          _revealedFieldKeys.remove(field.key);
-                                        } else {
-                                          _revealedFieldKeys.add(field.key);
-                                        }
-                                      });
-                                    }
-                                  : null,
-                              onCopy: () => _copyFieldValue(
-                                context,
-                                field: field,
-                                ref: ref,
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          VaultEntryAvatar(entry: entry, size: 36),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: _kDetailText,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                                height: 1.15,
                               ),
-                            );
-                          },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _HeaderSvgIconButton(
+                            tooltip: 'Edit Item',
+                            onTap: () {
+                              Navigator.of(context).pop();
+                              showEditItemModal(context, entry: entry);
+                            },
+                            child: const ItemEditSvgIcon(size: 20),
+                          ),
+                          const SizedBox(width: 2),
+                          _HeaderSvgIconButton(
+                            tooltip: 'Delete',
+                            onTap: () => _confirmDelete(entry),
+                            child: const VaultMenuDeleteSvgIcon(size: 20),
+                          ),
+                          const SizedBox(width: 2),
+                          _HeaderCloseButton(
+                            onTap: () => Navigator.of(context).pop(),
+                          ),
+                        ],
+                      ),
+                      if (canScanOtp) ...[
+                        const SizedBox(height: 10),
+                        _HeaderQuickActionChip(
+                          icon: TablerIcons.qrcode,
+                          label: hasTotp ? 'Update 2FA QR' : 'Add 2FA QR',
+                          onTap: _handleTotpAction,
                         ),
-                      _EntryStatsSection(entry: entry),
+                      ],
                     ],
                   ),
                 ),
-                Container(
-                  padding: EdgeInsets.fromLTRB(
-                    12,
-                    8,
-                    12,
-                    8 + (safeBottom * 0.35),
-                  ),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(top: BorderSide(color: Color(0xFFE1EAF0))),
-                  ),
-                  child: Row(
+
+                // ── Unified Continuous Details Card ─────────────────────────
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(
+                      12,
+                      12,
+                      12,
+                      24 + safeBottom,
+                    ),
                     children: [
-                      Expanded(
-                        child: _FooterButton(
-                          label: 'Edit item',
-                          color: const Color(0xFF0A3B48),
-                          onTap: () {
-                            Navigator.of(context).pop();
-                            showEditItemModal(context, entry: entry);
+                      if (hasPasskey) ...[
+                        _PasskeyBanner(
+                          onRemove: () {
+                            AppSnackBar.info(
+                              context,
+                              'Passkey remove action will be wired next',
+                            );
                           },
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _FooterButton(
-                          label: 'Delete',
-                          color: const Color(0xFFB42318),
-                          onTap: () => _confirmDelete(entry),
+                        const SizedBox(height: 12),
+                      ],
+                      if (primaryFields.isNotEmpty ||
+                          customFields.isNotEmpty ||
+                          notesField != null ||
+                          entry.tags.isNotEmpty)
+                        _UnifiedDetailsBox(
+                          sections: [
+                            if (primaryFields.isNotEmpty)
+                              _DetailSectionData(
+                                icon: primaryIcon,
+                                title: primaryTitle,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    for (var i = 0; i < primaryFields.length; i++)
+                                      buildFieldWidget(
+                                        primaryFields[i],
+                                        i < primaryFields.length - 1,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            if (customFields.isNotEmpty)
+                              _DetailSectionData(
+                                icon: Icons.tune_rounded,
+                                title: 'Additional Fields',
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    for (var i = 0; i < customFields.length; i++)
+                                      buildFieldWidget(
+                                        customFields[i],
+                                        i < customFields.length - 1,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            if (notesField != null)
+                              _DetailSectionData(
+                                icon: Icons.notes_rounded,
+                                title: 'Notes',
+                                child: buildFieldWidget(notesField, false),
+                              ),
+                            if (entry.tags.isNotEmpty)
+                              _DetailSectionData(
+                                icon: Icons.sell_outlined,
+                                title: 'Tags',
+                                child: Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      for (final tag in entry.tags)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: _kDetailBg,
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                            border: Border.all(
+                                              color: _kDetailBorder,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            tag,
+                                            style: const TextStyle(
+                                              color: _kDetailInk,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
+                      _EntryActivityFooter(
+                        entry: entry,
+                        category: category,
                       ),
                     ],
                   ),
@@ -496,102 +683,217 @@ class _ItemDetailsSheetState extends ConsumerState<_ItemDetailsSheet> {
   }
 }
 
-class _EntryTitleCard extends StatelessWidget {
-  const _EntryTitleCard({required this.entry, required this.title});
+class _DetailSectionData {
+  const _DetailSectionData({
+    required this.icon,
+    required this.title,
+    required this.child,
+  });
 
-  final KdbxEntry entry;
+  final IconData icon;
   final String title;
+  final Widget child;
+}
+
+class _UnifiedDetailsBox extends StatelessWidget {
+  const _UnifiedDetailsBox({required this.sections});
+
+  final List<_DetailSectionData> sections;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(0, 4, 0, 2),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: VaultEntryAvatar(entry: entry, size: 42),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFF1F2937),
-                    fontSize: 21,
-                    fontWeight: FontWeight.w700,
-                    height: 1.08,
-                  ),
+    final radius = BorderRadius.circular(_kDetailCardRadius);
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: radius,
+        boxShadow: _kDetailCardShadows,
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: radius,
+        border: Border.all(color: _kDetailBorder, width: 1),
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < sections.length; i++) ...[
+              LumenCardHeader(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: i == 0 ? 12 : 11,
                 ),
-              ],
-            ),
-          ),
-        ],
+                showTopBorder: i > 0,
+                pattern: i == 0
+                    ? LumenCardHeaderPattern.prism
+                    : LumenCardHeaderPattern.mesh,
+                child: Row(
+                  children: [
+                    Icon(
+                      sections[i].icon,
+                      size: i == 0 ? 17 : 16,
+                      color: lumenBrandInk,
+                    ),
+                    const SizedBox(width: 9),
+                    Text(
+                      sections[i].title,
+                      style: TextStyle(
+                        fontSize: i == 0 ? 14.5 : 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: lumenBrandInk,
+                        letterSpacing: 0.1,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              sections[i].child,
+            ],
+          ],
+        ),
       ),
     );
   }
 }
 
-class _EntryStatsSection extends StatelessWidget {
-  const _EntryStatsSection({required this.entry});
+class _HeaderSvgIconButton extends StatelessWidget {
+  const _HeaderSvgIconButton({
+    required this.tooltip,
+    required this.onTap,
+    required this.child,
+  });
 
-  final KdbxEntry entry;
+  final String tooltip;
+  final VoidCallback onTap;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final headingStyle = Theme.of(context).textTheme.labelMedium?.copyWith(
-      color: const Color(0xFF7D8795),
-      fontSize: 11,
-      fontWeight: FontWeight.w800,
-      letterSpacing: 0.2,
-    );
-    final labelStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
-      color: const Color(0xFF7D8795),
-      fontSize: 12,
-      fontWeight: FontWeight.w600,
-    );
-    final valueStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
-      color: const Color(0xFF344150),
-      fontSize: 12,
-      fontWeight: FontWeight.w600,
-    );
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFE1EAF0))),
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        shape: const CircleBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: SizedBox(
+            width: 32,
+            height: 32,
+            child: Center(child: child),
+          ),
+        ),
       ),
+    );
+  }
+}
+
+class _HeaderQuickActionChip extends StatelessWidget {
+  const _HeaderQuickActionChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(9),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(9),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(color: _kDetailBorder),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 14, color: _kDetailInk),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: _kDetailInk,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EntryActivityFooter extends StatelessWidget {
+  const _EntryActivityFooter({
+    required this.entry,
+    required this.category,
+  });
+
+  final KdbxEntry entry;
+  final String category;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 16, 6, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Stats', style: headingStyle),
+          const Row(
+            children: [
+              Icon(Icons.info_outline_rounded, size: 13.5, color: _kDetailMuted),
+              SizedBox(width: 6),
+              Text(
+                'DETAILS',
+                style: TextStyle(
+                  color: _kDetailMuted,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
+          if (category.isNotEmpty) ...[
+            _EntryStatRow(
+              icon: TablerIcons.folder,
+              label: 'Category',
+              value: category,
+            ),
+            const SizedBox(height: 8),
+          ],
           _EntryStatRow(
+            icon: Icons.add_circle_outline_rounded,
             label: 'Created',
             value: _formatEntryDetailTimestamp(context, entry.createdAt),
-            labelStyle: labelStyle,
-            valueStyle: valueStyle,
           ),
           const SizedBox(height: 8),
           _EntryStatRow(
+            icon: Icons.edit_calendar_outlined,
             label: 'Updated',
             value: _formatEntryDetailTimestamp(context, entry.updatedAt),
-            labelStyle: labelStyle,
-            valueStyle: valueStyle,
           ),
           const SizedBox(height: 8),
           _EntryStatRow(
+            icon: Icons.schedule_rounded,
             label: 'Last used',
             value: _formatEntryDetailTimestamp(context, entry.lastUsedAt),
-            labelStyle: labelStyle,
-            valueStyle: valueStyle,
           ),
         ],
       ),
@@ -601,26 +903,42 @@ class _EntryStatsSection extends StatelessWidget {
 
 class _EntryStatRow extends StatelessWidget {
   const _EntryStatRow({
+    required this.icon,
     required this.label,
     required this.value,
-    required this.labelStyle,
-    required this.valueStyle,
   });
 
+  final IconData icon;
   final String label;
   final String value;
-  final TextStyle? labelStyle;
-  final TextStyle? valueStyle;
 
   @override
   Widget build(BuildContext context) {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(width: 72, child: Text(label, style: labelStyle)),
+        Icon(icon, size: 14, color: _kDetailMuted),
+        const SizedBox(width: 8),
+        Text(
+          label,
+          style: const TextStyle(
+            color: _kDetailMuted,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         const SizedBox(width: 12),
         Expanded(
-          child: Text(value, textAlign: TextAlign.right, style: valueStyle),
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: _kDetailText,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
         ),
       ],
     );
@@ -642,59 +960,6 @@ String _formatEntryDetailTimestamp(BuildContext context, DateTime? value) {
   return '$date $time';
 }
 
-class _TopActionIcon extends StatelessWidget {
-  const _TopActionIcon({
-    required this.icon,
-    required this.onTap,
-    required this.tooltip,
-    this.enabled = true,
-  });
-
-  final IconData icon;
-  final VoidCallback onTap;
-  final String tooltip;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    return Opacity(
-      opacity: enabled ? 1 : 0.4,
-      child: Tooltip(
-        message: tooltip,
-        child: DecoratedBox(
-          decoration: const BoxDecoration(
-            borderRadius: BorderRadius.all(Radius.circular(12)),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: Color(0x140F172A),
-                blurRadius: 10,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Material(
-            color: const Color(0xFFF7F9FB),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(color: Color(0xFFD0D8E2)),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: enabled ? onTap : null,
-              borderRadius: BorderRadius.circular(12),
-              child: SizedBox(
-                width: 40,
-                height: 40,
-                child: Icon(icon, size: 19, color: const Color(0xFF5A677A)),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _HeaderCloseButton extends StatelessWidget {
   const _HeaderCloseButton({required this.onTap});
 
@@ -702,35 +967,12 @@ class _HeaderCloseButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        shape: BoxShape.circle,
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: Color(0x180F172A),
-            blurRadius: 12,
-            offset: Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.white,
-        shape: const CircleBorder(side: BorderSide(color: Color(0xFFD7E2E8))),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const CircleBorder(),
-          child: const SizedBox(
-            width: 40,
-            height: 40,
-            child: Icon(
-              Icons.close_rounded,
-              color: Color(0xFF5E7180),
-              size: 22,
-            ),
-          ),
-        ),
-      ),
+    return LumenBrandHeaderCircleButton(
+      tooltip: 'Close',
+      icon: Icons.close_rounded,
+      iconSize: 16,
+      size: 32,
+      onTap: onTap,
     );
   }
 }
@@ -858,109 +1100,126 @@ class _LiveTotpFieldRow extends StatelessWidget {
             ? (countdownSeconds / periodSeconds).clamp(0.0, 1.0)
             : null;
 
-        return Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            border: showBottomBorder
-                ? const Border(bottom: BorderSide(color: Color(0xFFE1EAF0)))
-                : null,
-          ),
-          padding: const EdgeInsets.fromLTRB(20, 10, 12, 10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.timelapse_rounded,
-                          size: 15,
-                          color: Color(0xFF3B82F6),
-                        ),
-                        const SizedBox(width: 6),
-                        const Expanded(
-                          child: Text(
-                            'OTP',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Color(0xFF3B82F6),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: countdownAccent.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.timer_outlined,
-                                size: 12,
-                                color: countdownAccent,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '${countdownSeconds.toString().padLeft(2, '0')}s',
-                                style: TextStyle(
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onCopy,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.timelapse_rounded,
+                                  size: 13.5,
                                   color: countdownAccent,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
+                                ),
+                                const SizedBox(width: 6),
+                                const Expanded(
+                                  child: Text(
+                                    'One-Time Password',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: _kDetailMuted,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: countdownAccent.withValues(
+                                      alpha: 0.12,
+                                    ),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.timer_outlined,
+                                        size: 11,
+                                        color: countdownAccent,
+                                      ),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        '${countdownSeconds.toString().padLeft(2, '0')}s',
+                                        style: TextStyle(
+                                          color: countdownAccent,
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              displayCode,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: countdownAccent,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.4,
+                                height: 1.2,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              height: 3.5,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: LinearProgressIndicator(
+                                  value: countdownProgress,
+                                  backgroundColor: const Color(0xFFE8EEF2),
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    countdownAccent,
+                                  ),
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      displayCode,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: countdownAccent,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        height: 1.16,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      height: 4,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
-                        child: LinearProgressIndicator(
-                          value: countdownProgress,
-                          backgroundColor: const Color(0xFFE8EDF5),
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            countdownAccent,
-                          ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 10),
+                      _FieldActionButton(
+                        icon: Icons.copy_rounded,
+                        tooltip: 'Copy OTP',
+                        onPressed: onCopy,
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
-              _FieldActionButton(
-                icon: Icons.copy_rounded,
-                tooltip: 'Copy OTP',
-                onPressed: onCopy,
+            ),
+            if (showBottomBorder)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14),
+                child: Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: _kDetailDivider,
+                ),
               ),
-            ],
-          ),
+          ],
         );
       },
     );
@@ -980,6 +1239,7 @@ class _DesktopLikeFieldRow extends StatelessWidget {
     required this.isRevealed,
     required this.onCopy,
     required this.showBottomBorder,
+    this.isMultiline = false,
     this.onToggleReveal,
   });
 
@@ -994,6 +1254,7 @@ class _DesktopLikeFieldRow extends StatelessWidget {
   final bool isRevealed;
   final VoidCallback onCopy;
   final bool showBottomBorder;
+  final bool isMultiline;
   final VoidCallback? onToggleReveal;
 
   @override
@@ -1009,125 +1270,147 @@ class _DesktopLikeFieldRow extends StatelessWidget {
         ? (countdownSeconds! / countdownPeriodSeconds!).clamp(0.0, 1.0)
         : null;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: showBottomBorder
-            ? const Border(bottom: BorderSide(color: Color(0xFFE1EAF0)))
-            : null,
-      ),
-      padding: const EdgeInsets.fromLTRB(20, 10, 12, 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(icon, size: 15, color: iconColor),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: labelColor ?? const Color(0xFF6D63D6),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    if (hasCountdown)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: countdownAccent.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onCopy,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
+              child: Row(
+                crossAxisAlignment: isMultiline
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
                           children: [
-                            Icon(
-                              Icons.timer_outlined,
-                              size: 12,
-                              color: countdownAccent,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '${countdownSeconds!.toString().padLeft(2, '0')}s',
-                              style: TextStyle(
-                                color: countdownAccent,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
+                            Icon(icon, size: 13.5, color: _kDetailMuted),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: _kDetailMuted,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
+                            if (hasCountdown)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: countdownAccent.withValues(
+                                    alpha: 0.12,
+                                  ),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.timer_outlined,
+                                      size: 11,
+                                      color: countdownAccent,
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      '${countdownSeconds!.toString().padLeft(2, '0')}s',
+                                      style: TextStyle(
+                                        color: countdownAccent,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                           ],
                         ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  value,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: hasCountdown
-                        ? countdownAccent
-                        : const Color(0xFF1F2937),
-                    fontSize: 15,
-                    fontWeight: FontWeight.w500,
-                    height: 1.16,
-                  ),
-                ),
-                if (hasCountdown) ...[
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 4,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: countdownProgress,
-                        backgroundColor: const Color(0xFFE8EDF5),
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          countdownAccent,
+                        const SizedBox(height: 3),
+                        Text(
+                          value,
+                          maxLines: isMultiline ? null : 2,
+                          overflow: isMultiline
+                              ? TextOverflow.visible
+                              : TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: hasCountdown
+                                ? countdownAccent
+                                : _kDetailText,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                            fontFamily: isSecret ? 'monospace' : null,
+                            letterSpacing: isSecret && !isRevealed ? 1.5 : 0,
+                            height: isMultiline ? 1.45 : 1.25,
+                          ),
                         ),
-                      ),
+                        if (hasCountdown) ...[
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            height: 3.5,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: LinearProgressIndicator(
+                                value: countdownProgress,
+                                backgroundColor: const Color(0xFFE8EEF2),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  countdownAccent,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
+                  const SizedBox(width: 10),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isSecret) ...[
+                        _FieldActionButton(
+                          icon: isRevealed
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          tooltip: isRevealed ? 'Hide $label' : 'Show $label',
+                          onPressed: onToggleReveal,
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      _FieldActionButton(
+                        icon: Icons.copy_rounded,
+                        tooltip: 'Copy $label',
+                        onPressed: onCopy,
+                      ),
+                    ],
+                  ),
                 ],
-              ],
+              ),
             ),
           ),
-          const SizedBox(width: 12),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (isSecret) ...[
-                _FieldActionButton(
-                  icon: isRevealed
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                  tooltip: isRevealed ? 'Hide $label' : 'Show $label',
-                  onPressed: onToggleReveal,
-                ),
-                const SizedBox(width: 8),
-              ],
-              _FieldActionButton(
-                icon: Icons.copy_rounded,
-                tooltip: 'Copy $label',
-                onPressed: onCopy,
-              ),
-            ],
+        ),
+        if (showBottomBorder)
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14),
+            child: Divider(
+              height: 1,
+              thickness: 1,
+              color: _kDetailDivider,
+            ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -1146,58 +1429,23 @@ class _FieldActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 44,
-      height: 44,
+      width: 34,
+      height: 34,
       child: IconButton(
         onPressed: onPressed,
         padding: EdgeInsets.zero,
         style: IconButton.styleFrom(
-          backgroundColor: const Color(0xFFF3F7FA),
-          foregroundColor: const Color(0xFF637483),
+          backgroundColor: _kDetailBg,
+          foregroundColor: _kDetailInk,
           disabledBackgroundColor: const Color(0xFFE9EEF3),
           disabledForegroundColor: const Color(0xFF9AA7B4),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: const BorderSide(color: Color(0xFFE1EAF0)),
+            borderRadius: BorderRadius.circular(8),
+            side: const BorderSide(color: _kDetailBorder),
           ),
         ),
-        icon: Icon(icon, size: 19),
+        icon: Icon(icon, size: 16),
         tooltip: tooltip,
-      ),
-    );
-  }
-}
-
-class _FooterButton extends StatelessWidget {
-  const _FooterButton({
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 40,
-      child: ElevatedButton(
-        onPressed: onTap,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: color,
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          elevation: 0,
-        ),
-        child: Text(
-          label,
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-        ),
       ),
     );
   }
@@ -1216,6 +1464,8 @@ class _FieldVm {
     this.countdownPeriodSeconds,
     this.otpAuthUrl,
     this.isCardNumber = false,
+    this.isCustom = false,
+    this.isNotes = false,
   });
 
   final String key;
@@ -1229,6 +1479,8 @@ class _FieldVm {
   final int? countdownPeriodSeconds;
   final String? otpAuthUrl;
   final bool isCardNumber;
+  final bool isCustom;
+  final bool isNotes;
 }
 
 List<_FieldVm> _buildDesktopLikeFields({
@@ -1260,6 +1512,8 @@ List<_FieldVm> _buildDesktopLikeFields({
     String? sourceKey,
     bool isSecret = false,
     bool isCardNumber = false,
+    bool isCustom = false,
+    bool isNotes = false,
   }) {
     final trimmed = value.trim();
     if (trimmed.isEmpty) return;
@@ -1284,6 +1538,8 @@ List<_FieldVm> _buildDesktopLikeFields({
         iconColor: visual.iconColor,
         labelColor: visual.labelColor,
         isCardNumber: isCardNumber,
+        isCustom: isCustom,
+        isNotes: isNotes,
       ),
     );
   }
@@ -1599,12 +1855,18 @@ List<_FieldVm> _buildDesktopLikeFields({
       isSecret:
           field.isProtected ||
           field.key.toLowerCase() == AppKdbxFieldKeys.password.toLowerCase(),
+      isCustom: true,
     );
   }
 
   final notes = (entry.notes ?? '').trim();
   if (notes.isNotEmpty) {
-    addField(label: 'Notes', value: notes, sourceKey: AppKdbxFieldKeys.notes);
+    addField(
+      label: 'Notes',
+      value: notes,
+      sourceKey: AppKdbxFieldKeys.notes,
+      isNotes: true,
+    );
   }
 
   return result;

@@ -410,4 +410,91 @@ void main() {
       expect(service.isValidOtpAuth('https://example.com'), isFalse);
     });
   });
+
+  group('1Password / bare secret and whitespace resilience', () {
+    test('generates code for bare Base32 secret (16, 26, and 52 chars)', () {
+      final now = DateTime(2025, 1, 1, 0, 0, 0);
+      const secrets = [
+        'JBSWY3DPEHPK3PXP',
+        'EBS75J6CDNYQI26QQRIPBZXCYM',
+        'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXPJBSW',
+      ];
+      for (final secret in secrets) {
+        final bareCode = service.generateCode(secret, timestamp: now);
+        final uriCode = service.generateCode(
+          'otpauth://totp/Test?secret=$secret',
+          timestamp: now,
+        );
+        expect(bareCode, isNotNull);
+        expect(bareCode, equals(uriCode));
+      }
+    });
+
+    test('strips spaces, hyphens, and normalizes lowercase in bare secrets', () {
+      final now = DateTime(2025, 1, 1, 0, 0, 0);
+      final expected = service.generateCode(
+        'otpauth://totp/Test?secret=JBSWY3DPEHPK3PXP',
+        timestamp: now,
+      );
+      expect(
+        service.generateCode('jbsw y3dp-ehpk 3pxp', timestamp: now),
+        equals(expected),
+      );
+    });
+
+    test('strips spaces and hyphens in otpauth URI secret parameter', () {
+      final now = DateTime(2025, 1, 1, 0, 0, 0);
+      final expected = service.generateCode(
+        'otpauth://totp/Test?secret=JBSWY3DPEHPK3PXP',
+        timestamp: now,
+      );
+      expect(
+        service.generateCode(
+          'otpauth://totp/Test?secret=jbsw%20y3dp-ehpk%203pxp',
+          timestamp: now,
+        ),
+        equals(expected),
+      );
+    });
+
+    test('handles case-insensitive query keys and hyphenated algorithms', () {
+      final now = DateTime(2025, 1, 1, 0, 0, 0);
+      final expected = service.generateCode(
+        'otpauth://totp/Test?secret=JBSWY3DPEHPK3PXP&algorithm=SHA256&digits=8&period=60',
+        timestamp: now,
+      );
+      expect(
+        service.generateCode(
+          'otpauth://totp/Test?Secret=JBSWY3DPEHPK3PXP&Algorithm=SHA-256&Digits=8&Period=60',
+          timestamp: now,
+        ),
+        equals(expected),
+      );
+    });
+
+    test('handles zero or negative period safely without throwing', () {
+      final now = DateTime(2025, 1, 1, 0, 0, 10);
+      expect(
+        () => service.secondsRemaining(
+          'otpauth://totp/Test?secret=JBSWY3DPEHPK3PXP&period=0',
+          timestamp: now,
+        ),
+        returnsNormally,
+      );
+      expect(
+        service.secondsRemaining(
+          'otpauth://totp/Test?secret=JBSWY3DPEHPK3PXP&period=0',
+          timestamp: now,
+        ),
+        20,
+      );
+      expect(
+        service.generateCode(
+          'otpauth://totp/Test?secret=JBSWY3DPEHPK3PXP&period=0',
+          timestamp: now,
+        ),
+        isNotNull,
+      );
+    });
+  });
 }

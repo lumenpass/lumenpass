@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/ui/lumen_brand_chrome.dart';
+import '../../../core/repository/providers.dart';
 import '../application/credential_exchange_controller.dart';
 import '../domain/import_parsed_item.dart';
 
@@ -21,7 +23,11 @@ Future<void> showCxpImportSheet(BuildContext context) {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
-    builder: (context) => const _CxpImportSheetContent(),
+    // Explicit actions own cancellation. System back must not remove a live
+    // preview and leave it eligible for automatic presentation again. Internal
+    // lock-triggered Navigator.pop still closes the sheet without dismissing it.
+    builder: (context) =>
+        const PopScope<void>(canPop: false, child: _CxpImportSheetContent()),
   );
 }
 
@@ -31,7 +37,18 @@ class _CxpImportSheetContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(cxpImportControllerProvider);
+    ref.watch(activeDatabaseProvider);
     final mq = MediaQuery.of(context);
+    // A session may lock while a preview is on screen. Never render retained
+    // item details without an open vault, even during the route exit frame.
+    if (!ref.read(kdbxRepositoryProvider).hasOpenDatabase) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.of(context).pop();
+        }
+      });
+      return const SizedBox.shrink();
+    }
 
     // The preview view needs near-full-screen height so users can actually
     // scan dozens of items; the status views (executing/completed/failed)
@@ -41,10 +58,7 @@ class _CxpImportSheetContent extends ConsumerWidget {
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
-      child: SafeArea(
-        top: false,
-        child: _buildContent(context, ref, state),
-      ),
+      child: SafeArea(top: false, child: _buildContent(context, ref, state)),
     );
   }
 
@@ -56,7 +70,9 @@ class _CxpImportSheetContent extends ConsumerWidget {
     switch (state.status) {
       case CxpImportStatus.idle:
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+          if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
+            Navigator.of(context).pop();
+          }
         });
         return const SizedBox.shrink();
 
@@ -90,11 +106,7 @@ class _CompactView extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        children: [
-          _DragHandle(),
-          const SizedBox(height: 20),
-          child,
-        ],
+        children: [_DragHandle(), const SizedBox(height: 20), child],
       ),
     );
   }
@@ -449,10 +461,7 @@ class _SelectionCheck extends StatelessWidget {
       decoration: BoxDecoration(
         color: selected ? _kAccent : Colors.transparent,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: selected ? _kAccent : _kFaint,
-          width: 1.5,
-        ),
+        border: Border.all(color: selected ? _kAccent : _kFaint, width: 1.5),
       ),
       child: selected
           ? const Icon(Icons.check_rounded, color: Colors.white, size: 16)
@@ -490,49 +499,25 @@ class _PreviewFooter extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: SizedBox(
+            child: LumenGlassButton.secondary(
+              label: 'Cancel',
+              expanded: true,
               height: 48,
-              child: OutlinedButton(
-                onPressed: onCancel,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _kMuted,
-                  side: const BorderSide(color: _kDivider),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: const Text(
-                  'Cancel',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                ),
-              ),
+              borderRadius: 12,
+              onPressed: onCancel,
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
             flex: 2,
-            child: SizedBox(
+            child: LumenGlassButton.primary(
+              label: selectedCount == 0
+                  ? 'Select items'
+                  : 'Start Import ($selectedCount)',
+              expanded: true,
               height: 48,
-              child: FilledButton(
-                onPressed: enabled ? onImport : null,
-                style: FilledButton.styleFrom(
-                  backgroundColor: _kAccent,
-                  disabledBackgroundColor:
-                      _kAccent.withValues(alpha: 0.35),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: Text(
-                  selectedCount == 0
-                      ? 'Select items'
-                      : 'Start Import ($selectedCount)',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
+              borderRadius: 12,
+              onPressed: enabled ? onImport : null,
             ),
           ),
         ],
@@ -584,65 +569,32 @@ class _LockedView extends ConsumerWidget {
           'Please unlock your vault first, then come back here '
           'to continue the import.',
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 14.5,
-            color: _kMuted,
-            height: 1.45,
-          ),
+          style: const TextStyle(fontSize: 14.5, color: _kMuted, height: 1.45),
         ),
         const SizedBox(height: 28),
-        SizedBox(
-          width: double.infinity,
-          height: 50,
-          child: FilledButton(
-            onPressed: () {
-              // Re-check vault state — user may have unlocked while sheet
-              // was showing. If still locked, dismiss so they can unlock.
-              controller.retryAfterUnlock();
-              final updated = ref.read(cxpImportControllerProvider);
-              if (updated.status == CxpImportStatus.lockedNoVault) {
-                // Still locked — dismiss the sheet so the user can
-                // navigate to the unlock screen. The payload stays
-                // in-memory; main.dart's listener will re-show the sheet
-                // once `retryAfterUnlock()` succeeds.
-                Navigator.of(context).pop();
-              }
-              // If promoted to `received`, the sheet rebuilds automatically
-              // into the preview list — no extra action needed.
-            },
-            style: FilledButton.styleFrom(
-              backgroundColor: _kAccent,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: const Text(
-              'Unlock Vault',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-            ),
-          ),
+        LumenGlassButton.primary(
+          label: 'Unlock Vault',
+          expanded: true,
+          height: 48,
+          borderRadius: 12,
+          onPressed: () {
+            controller.retryAfterUnlock();
+            final updated = ref.read(cxpImportControllerProvider);
+            if (updated.status == CxpImportStatus.lockedNoVault) {
+              Navigator.of(context).pop();
+            }
+          },
         ),
         const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          height: 50,
-          child: OutlinedButton(
-            onPressed: () {
-              controller.dismiss();
-              Navigator.of(context).pop();
-            },
-            style: OutlinedButton.styleFrom(
-              foregroundColor: _kMuted,
-              side: const BorderSide(color: _kDivider),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: const Text(
-              'Cancel',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-            ),
-          ),
+        LumenGlassButton.secondary(
+          label: 'Cancel',
+          expanded: true,
+          height: 48,
+          borderRadius: 12,
+          onPressed: () {
+            controller.dismiss();
+            Navigator.of(context).pop();
+          },
         ),
       ],
     );

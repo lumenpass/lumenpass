@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'app/app_theme.dart';
 import 'app/routes.dart';
@@ -24,7 +23,7 @@ import 'features/autofill/application/autofill_providers.dart';
 import 'features/home/presentation/home_screen.dart';
 import 'features/import/application/credential_exchange_bridge.dart';
 import 'features/import/application/credential_exchange_controller.dart';
-import 'features/import/presentation/cxp_import_sheet.dart';
+import 'features/import/presentation/cxp_import_presentation.dart';
 import 'features/onboarding/presentation/onboarding_screen.dart';
 import 'features/onboarding/presentation/splash_screen.dart';
 import 'features/settings/application/vault_security_provider.dart';
@@ -42,7 +41,6 @@ Future<void> main() async {
     secureStorage: _container.read(secureStorageProvider),
     localStorage: _container.read(localStorageProvider),
   );
-  await LiquidGlassWidgets.initialize();
   unawaited(AppRuntimeInfoService.logStartupInfo());
   CredentialExchangeBridge.instance.initialize();
   // Restore previously-connected Google Drive / Dropbox sessions in the
@@ -57,13 +55,7 @@ Future<void> main() async {
   // ignore: discarded_futures
   loadMobileVaultPreferences(_container);
   runApp(
-    LiquidGlassWidgets.wrap(
-      adaptiveQuality: true,
-      child: UncontrolledProviderScope(
-        container: _container,
-        child: const MobileApp(),
-      ),
-    ),
+    UncontrolledProviderScope(container: _container, child: const MobileApp()),
   );
 }
 
@@ -76,7 +68,6 @@ class MobileApp extends ConsumerStatefulWidget {
 
 class _MobileAppState extends ConsumerState<MobileApp> {
   final GlobalKey<NavigatorState> _navigatorKey = rootNavigatorKey;
-  bool _cxpSheetOpen = false;
 
   @override
   Widget build(BuildContext context) {
@@ -95,36 +86,6 @@ class _MobileAppState extends ConsumerState<MobileApp> {
     // `read` is safe inside `build` because the controller is a singleton.
     ref.read(cxpImportControllerProvider);
 
-    // When a CXP payload arrives, surface the import sheet. Triggered by
-    // a change in `payloadVersion` — that counter bumps for every new
-    // payload regardless of whether the status field changed, which
-    // matters when the user dismisses one preview and 1Password sends
-    // another with the same shape.
-    ref.listen<CxpImportState>(cxpImportControllerProvider, (prev, next) {
-      final isPresentable =
-          next.status == CxpImportStatus.received ||
-          next.status == CxpImportStatus.lockedNoVault;
-      final isNewPayload =
-          isPresentable && (prev?.payloadVersion ?? 0) != next.payloadVersion;
-      if (isNewPayload && !_cxpSheetOpen) {
-        final navigator = _navigatorKey.currentState;
-        if (navigator == null) return;
-        _cxpSheetOpen = true;
-        showCxpImportSheet(navigator.context).whenComplete(() {
-          _cxpSheetOpen = false;
-        });
-      }
-    });
-
-    // If the user unlocks the vault while a CXP payload is waiting in the
-    // `lockedNoVault` state, promote it to `received` so the preview can
-    // appear automatically the next time the user is on a top-level screen.
-    ref.listen(activeDatabaseProvider, (prev, next) {
-      if (prev == null && next != null) {
-        ref.read(cxpImportControllerProvider.notifier).retryAfterUnlock();
-      }
-    });
-
     return MaterialApp(
       navigatorKey: _navigatorKey,
       title: 'LumenPass',
@@ -138,7 +99,10 @@ class _MobileAppState extends ConsumerState<MobileApp> {
         return GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-          child: child,
+          child: CxpImportPresentation(
+            navigatorKey: _navigatorKey,
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
       localizationsDelegates: const [
@@ -148,7 +112,10 @@ class _MobileAppState extends ConsumerState<MobileApp> {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: AppL10n.supportedLocales,
-      navigatorObservers: [unlockRouteObserver],
+      navigatorObservers: [
+        unlockRouteObserver,
+        ref.watch(cxpPresentationObserverProvider),
+      ],
       routes: {
         Routes.splash: (context) => SplashScreen(
           onGetStarted: () =>

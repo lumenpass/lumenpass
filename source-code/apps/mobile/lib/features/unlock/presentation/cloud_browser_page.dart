@@ -8,7 +8,9 @@ import 'package:path/path.dart' as p;
 
 import '../../../core/services/cloud_database_service.dart';
 import '../../../core/services/cloud_vault_cache.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
 import '../application/database_registry.dart';
+import 'add_vault_sheet.dart';
 
 /// Which cloud provider to browse.
 enum CloudKind { googleDrive, dropbox, oneDrive, webdav, sftp, s3 }
@@ -43,6 +45,7 @@ class CloudBrowserPage extends ConsumerStatefulWidget {
     required this.cloudType,
     required this.mode,
     this.onAdded,
+    this.allowCreate = true,
   });
 
   final CloudKind cloudType;
@@ -50,6 +53,10 @@ class CloudBrowserPage extends ConsumerStatefulWidget {
 
   /// Required for [CloudBrowserMode.selectVaultFile].
   final void Function(DatabaseRecord)? onAdded;
+
+  /// When true in [CloudBrowserMode.selectVaultFile], shows a "New" action to
+  /// create a new `.kdbx` vault directly inside the currently browsed folder.
+  final bool allowCreate;
 
   @override
   ConsumerState<CloudBrowserPage> createState() => _CloudBrowserPageState();
@@ -88,6 +95,9 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
       };
 
   bool get _folderMode => widget.mode == CloudBrowserMode.selectFolder;
+
+  bool get _canCreateHere =>
+      !_folderMode && widget.allowCreate && widget.onAdded != null;
 
   @override
   void initState() {
@@ -336,7 +346,7 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
         : _selectedVault != null && !_loading && !_importing;
 
     return Scaffold(
-      backgroundColor: _kInk,
+      backgroundColor: _kBg,
       body: Column(
         children: [
           _buildTopPanel(context),
@@ -352,6 +362,14 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                     _buildErrorState()
                   else
                     _buildList(folders, files),
+                  if (_canCreateHere && !_loading && _error == null && !_importing)
+                    Positioned(
+                      right: 16,
+                      bottom: 16,
+                      child: _CreateVaultFab(
+                        onTap: _createVaultInCurrentFolder,
+                      ),
+                    ),
                   if (_importing)
                     ColoredBox(
                       color: Colors.white.withValues(alpha: 0.72),
@@ -398,6 +416,36 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
     Navigator.of(context).pop(selected);
   }
 
+  void _createVaultInCurrentFolder() {
+    final onAdded = widget.onAdded;
+    if (onAdded == null) return;
+
+    final folderId = _currentPath;
+    final folderName = _breadcrumb.isEmpty
+        ? '/ (root)'
+        : _breadcrumb.map((f) => f.name).join('/');
+    final navigator = Navigator.of(context);
+
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => CreateDatabasePage(
+          cloudTarget: CloudCreateTarget(
+            kind: widget.cloudType,
+            folderId: folderId,
+            folderName: folderName,
+          ),
+          onAdded: (record) {
+            if (navigator.canPop()) {
+              navigator.pop();
+            }
+            onAdded(record);
+          },
+        ),
+        fullscreenDialog: true,
+      ),
+    );
+  }
+
   Widget _buildTopPanel(BuildContext context) {
     final topInset = MediaQuery.of(context).padding.top;
     final accountEmail = switch (widget.cloudType) {
@@ -414,9 +462,8 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
         ? accountEmail
         : 'Signed in';
 
-    return Container(
-      color: _kInk,
-      padding: EdgeInsets.fromLTRB(8, topInset + 4, 8, 12),
+    return LumenBrandHeaderContainer(
+      padding: EdgeInsets.fromLTRB(12, topInset + 8, 12, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -424,11 +471,14 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               if (_breadcrumb.isNotEmpty) ...[
-                _HeaderActionButton(
-                  icon: Icons.arrow_back_rounded,
+                LumenBrandHeaderCircleButton(
+                  tooltip: 'Back',
+                  icon: Icons.arrow_back_ios_new_rounded,
+                  iconSize: 16,
+                  size: 36,
                   onTap: _navigateUp,
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 8),
               ],
               Expanded(
                 child: Row(
@@ -437,8 +487,9 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.14),
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: lumenBrandBorder),
                       ),
                       padding: const EdgeInsets.all(6),
                       child: Image.asset(_brandAsset, fit: BoxFit.contain),
@@ -455,7 +506,7 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.titleLarge
                                 ?.copyWith(
-                                  color: Colors.white,
+                                  color: lumenBrandInk,
                                   fontWeight: FontWeight.w700,
                                   fontSize: 18,
                                 ),
@@ -464,8 +515,8 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                             accountLine,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.62),
+                            style: const TextStyle(
+                              color: lumenBrandMuted,
                               fontSize: 12,
                               height: 1.25,
                             ),
@@ -476,10 +527,12 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
                   ],
                 ),
               ),
-              _HeaderActionButton(
+              LumenBrandHeaderCircleButton(
+                tooltip: 'Refresh',
                 icon: Icons.refresh_rounded,
+                iconSize: 19,
+                size: 36,
                 onTap: _loading || _importing ? null : _loadEntries,
-                filled: true,
               ),
             ],
           ),
@@ -529,9 +582,9 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
               style: const TextStyle(color: _kDanger, fontSize: 13),
             ),
             const SizedBox(height: 14),
-            OutlinedButton(
+            LumenGlassButton.primary(
+              label: 'Retry',
               onPressed: _loadEntries,
-              child: const Text('Retry'),
             ),
           ],
         ),
@@ -541,7 +594,7 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
 
   Widget _buildList(List<CloudFolder> folders, List<CloudFile> files) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      padding: EdgeInsets.fromLTRB(14, 12, 14, _canCreateHere ? 88 : 14),
       children: [
         if (folders.isNotEmpty) ...[
           Text(
@@ -586,16 +639,97 @@ class _CloudBrowserPageState extends ConsumerState<CloudBrowserPage> {
           Padding(
             padding: const EdgeInsets.only(top: 60),
             child: Center(
-              child: Text(
-                _folderMode
-                    ? 'No subfolders here.\nUse "Select Path" to choose this level.'
-                    : 'No supported vaults found here.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: _kMuted, fontSize: 13, height: 1.4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.folder_open_rounded,
+                    size: 32,
+                    color: _kMuted.withValues(alpha: 0.55),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _query.trim().isNotEmpty
+                        ? 'No matching folders or vaults.'
+                        : _folderMode
+                            ? 'No subfolders here.\nUse "Select Path" to choose this level.'
+                            : 'No supported vaults found here.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: _kMuted,
+                      fontSize: 13,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
       ],
+    );
+  }
+}
+
+class _CreateVaultFab extends StatelessWidget {
+  const _CreateVaultFab({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Create New Vault',
+      child: Tooltip(
+        message: 'Create New Vault',
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: _kInk.withValues(alpha: 0.32),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: Ink(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF145C6E),
+                    Color(0xFF0A3B48),
+                  ],
+                ),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.2),
+                ),
+              ),
+              child: InkWell(
+                onTap: onTap,
+                customBorder: const CircleBorder(),
+                splashColor: Colors.white.withValues(alpha: 0.18),
+                child: const Center(
+                  child: Icon(
+                    Icons.add_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -724,34 +858,41 @@ class _FolderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(10);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: radius,
         border: Border.all(color: _kBorder),
       ),
-      child: ListTile(
-        leading: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: _kBg,
-            borderRadius: BorderRadius.circular(12),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          shape: RoundedRectangleBorder(borderRadius: radius),
+          leading: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: _kBg,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            alignment: Alignment.center,
+            child: const Icon(Icons.folder_rounded, color: _kInk),
           ),
-          alignment: Alignment.center,
-          child: const Icon(Icons.folder_rounded, color: _kInk),
-        ),
-        title: Text(
-          name,
-          style: const TextStyle(
-            color: _kInk,
-            fontWeight: FontWeight.w700,
-            fontSize: 14,
+          title: Text(
+            name,
+            style: const TextStyle(
+              color: _kInk,
+              fontWeight: FontWeight.w700,
+              fontSize: 14,
+            ),
           ),
+          trailing: const Icon(Icons.chevron_right_rounded, color: _kMuted),
+          onTap: onTap,
         ),
-        trailing: const Icon(Icons.chevron_right_rounded, color: _kMuted),
-        onTap: onTap,
       ),
     );
   }
@@ -770,37 +911,51 @@ class _FileRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(10);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: selected ? _kInk : _kBorder, width: selected ? 2 : 1),
+        color: selected ? _kInk : Colors.white,
+        borderRadius: radius,
+        border: Border.all(
+          color: selected ? _kInk : _kBorder,
+        ),
       ),
-      child: ListTile(
-        leading: Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: _kBg,
-            borderRadius: BorderRadius.circular(12),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          shape: RoundedRectangleBorder(borderRadius: radius),
+          leading: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: selected ? Colors.white.withValues(alpha: 0.18) : _kBg,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.lock_outline_rounded,
+              color: selected ? Colors.white : _kInk,
+            ),
           ),
-          alignment: Alignment.center,
-          child: const Icon(Icons.lock_outline_rounded, color: _kInk),
-        ),
-        title: Text(
-          name,
-          style: const TextStyle(
-            color: _kInk,
-            fontWeight: FontWeight.w700,
-            fontSize: 14,
+          title: Text(
+            name,
+            style: TextStyle(
+              color: selected ? Colors.white : _kInk,
+              fontWeight: FontWeight.w700,
+              fontSize: 14,
+            ),
           ),
+          trailing: Icon(
+            selected
+                ? Icons.check_circle_rounded
+                : Icons.radio_button_unchecked_rounded,
+            color: selected ? Colors.white : _kMuted,
+          ),
+          onTap: onTap,
         ),
-        trailing: Icon(
-          selected ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded,
-          color: selected ? _kInk : _kMuted,
-        ),
-        onTap: onTap,
       ),
     );
   }
@@ -833,33 +988,20 @@ class _CloudBrowserFooter extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: OutlinedButton(
+              child: LumenGlassButton.secondary(
+                label: 'Cancel',
+                expanded: true,
+                height: 46,
                 onPressed: cancelEnabled ? onCancel : null,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _kInk,
-                  side: BorderSide(color: _kBorder),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: const Text('Cancel'),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: FilledButton(
+              child: LumenGlassButton.primary(
+                label: selectLabel,
+                expanded: true,
+                height: 46,
                 onPressed: canSelect ? onSelect : null,
-                style: FilledButton.styleFrom(
-                  backgroundColor: _kInk,
-                  disabledBackgroundColor: _kMuted.withValues(alpha: 0.35),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: Text(selectLabel),
               ),
             ),
           ],

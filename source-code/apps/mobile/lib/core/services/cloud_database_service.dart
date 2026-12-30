@@ -409,6 +409,37 @@ class CloudDatabaseService {
     }
   }
 
+  /// Deletes the stored database, never falling back to a recycle-bin move.
+  Future<void> permanentlyDeleteDatabaseFile(
+    String storageType,
+    String fileId,
+  ) async {
+    await ensureReady();
+    switch (storageType) {
+      case 'googleDrive':
+        await _permanentlyDeleteGoogleDriveFile(fileId);
+      case 'dropbox':
+        // The permanent-delete API is only available to Dropbox Business apps
+        // with files.permanent_delete, which this app's OAuth setup doesn't use.
+        throw UnsupportedError(
+          'LumenPass cannot permanently delete Dropbox files. Delete the '
+          'database in Dropbox, then use Remove in Vault Management.',
+        );
+      case 'oneDrive':
+        await _permanentlyDeleteOneDriveFile(fileId);
+      case 'webdav':
+        await WebDavService.instance.deleteDatabaseFile(fileId);
+      case 'sftp':
+        await SftpService.instance.deleteDatabaseFile(fileId);
+      case 's3':
+        await S3Service.instance.permanentlyDeleteObject(fileId);
+      default:
+        throw UnsupportedError(
+          'Vault deletion is not supported for $storageType.',
+        );
+    }
+  }
+
   // ── Google Drive ───────────────────────────────────────────────────────────
 
   Future<void> connectGoogle() async {
@@ -530,6 +561,23 @@ class CloudDatabaseService {
         .where((f) => f.id != null && f.name != null)
         .map((f) => CloudFile(id: f.id!, name: f.name!))
         .toList();
+  }
+
+  Future<void> _permanentlyDeleteGoogleDriveFile(String fileId) async {
+    final account = await _requireGoogleAccount();
+    final api = await _buildDriveApi(account);
+    final file =
+        await api.files.get(
+              fileId,
+              supportsAllDrives: true,
+              $fields: 'mimeType',
+            )
+            as drive.File;
+    if (file.mimeType == null ||
+        file.mimeType!.startsWith('application/vnd.google-apps.')) {
+      throw StateError('The Google Drive item is not a database file.');
+    }
+    await api.files.delete(fileId, supportsAllDrives: true);
   }
 
   Future<Uint8List> downloadGoogleDriveFile(String fileId) async {
@@ -1187,6 +1235,39 @@ class CloudDatabaseService {
           return CloudFile(id: m['id'] as String, name: m['name'] as String);
         })
         .toList();
+  }
+
+  Future<void> _permanentlyDeleteOneDriveFile(String itemId) async {
+    final headers = await _oneDriveAuthHeaders();
+    final encodedItemId = Uri.encodeComponent(itemId);
+    final item = await http.get(
+      Uri.parse(
+        '$_kGraphBaseUrl/me/drive/items/$encodedItemId',
+      ).replace(queryParameters: {r'$select': 'file,parentReference'}),
+      headers: headers,
+    );
+    if (item.statusCode != 200) {
+      throw StateError(
+        'Could not verify the OneDrive file (HTTP ${item.statusCode}).',
+      );
+    }
+    final data = jsonDecode(item.body) as Map<String, dynamic>;
+    final driveId = data['parentReference']?['driveId'] as String?;
+    if (data['file'] == null || driveId == null || driveId.isEmpty) {
+      throw StateError('The OneDrive item is not a database file.');
+    }
+    final response = await http.post(
+      Uri.parse(
+        '$_kGraphBaseUrl/drives/${Uri.encodeComponent(driveId)}'
+        '/items/$encodedItemId/permanentDelete',
+      ),
+      headers: headers,
+    );
+    if (response.statusCode != 204) {
+      throw StateError(
+        'OneDrive refused permanent deletion (HTTP ${response.statusCode}).',
+      );
+    }
   }
 
   Future<Uint8List> downloadOneDriveFile(String itemId) async {

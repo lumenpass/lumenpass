@@ -13,6 +13,8 @@ import '../../../core/services/cloud_sync_service.dart';
 import '../../../core/services/cloud_vault_cache.dart';
 
 import '../../../core/ui/app_snack_bar.dart';
+import '../../../core/ui/lumen_brand_chrome.dart';
+import '../../../core/ui/lumen_text_field.dart';
 import '../../startup/presentation/startup_router.dart';
 import '../application/locked_state_provider.dart';
 import '../../unlock/application/database_registry.dart';
@@ -299,37 +301,16 @@ class _LockedVaultOverlayState extends ConsumerState<LockedVaultOverlay> {
                         onSubmit: () => _unlockWithPassword(_passwordCtrl.text),
                       ),
                       const SizedBox(height: 14),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 52,
-                        child: FilledButton(
-                          onPressed: _isUnlocking
-                              ? null
-                              : () => _unlockWithPassword(_passwordCtrl.text),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: _overlayInk,
-                            foregroundColor: const Color(0xFFEAF6F9),
-                            disabledBackgroundColor: _overlayInk.withValues(
-                              alpha: 0.5,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            textStyle: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          child: _isUnlocking
-                              ? const SizedBox.square(
-                                  dimension: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.5,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Text('Unlock'),
-                        ),
+                      LumenGlassButton.primary(
+                        label: 'Unlock',
+                        icon: Icons.lock_open_rounded,
+                        expanded: true,
+                        height: 50,
+                        borderRadius: 12,
+                        isLoading: _isUnlocking,
+                        onPressed: _isUnlocking
+                            ? null
+                            : () => _unlockWithPassword(_passwordCtrl.text),
                       ),
                       if (!_isUnlocking &&
                           (_pinEnabled || _biometricEnabled)) ...[
@@ -457,61 +438,29 @@ class _PasswordCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Master password',
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: const Color(0xFF4A6670),
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Container(
-            height: 48,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF5F8FA),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFD5E0E5)),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: controller,
-                    obscureText: obscure,
-                    enabled: !isUnlocking,
-                    style: const TextStyle(
-                      color: _overlayInk,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    decoration: const InputDecoration(
-                      hintText: 'Enter your master password',
-                      hintStyle: TextStyle(
-                        color: Color(0xFF7A9098),
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                      ),
-                      border: InputBorder.none,
-                      isDense: true,
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                    autofocus: true,
-                    onSubmitted: (_) => onSubmit(),
-                  ),
-                ),
-                GestureDetector(
-                  onTap: onToggleObscure,
-                  child: Icon(
-                    obscure
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                    size: 18,
-                    color: const Color(0xFF7A9098),
-                  ),
-                ),
-              ],
+          LumenTextField(
+            controller: controller,
+            label: 'Master password',
+            hintText: 'Enter your master password',
+            leadingIcon: Icons.lock_outline_rounded,
+            obscureText: obscure,
+            enabled: !isUnlocking,
+            autofocus: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            onSubmitted: (_) => onSubmit(),
+            suffixIcon: IconButton(
+              tooltip: obscure
+                  ? 'Show master password'
+                  : 'Hide master password',
+              onPressed: isUnlocking ? null : onToggleObscure,
+              icon: Icon(
+                obscure
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                size: 18,
+                color: lumenBrandMuted,
+              ),
             ),
           ),
           if (errorMessage != null) ...[

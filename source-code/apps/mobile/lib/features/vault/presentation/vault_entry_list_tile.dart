@@ -185,6 +185,91 @@ class VaultEntryListTile extends StatelessWidget {
   }
 }
 
+/// Compact row for the dedicated vault search and browse screens.
+class CompactVaultEntryListTile extends StatelessWidget {
+  const CompactVaultEntryListTile({
+    super.key,
+    required this.entry,
+    required this.showDivider,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  final KdbxEntry entry;
+  final bool showDivider;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final itemType = classifyVaultItemType(entry);
+    final subtitle = vaultEntryListSubtitle(entry, itemType);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Container(
+          constraints: const BoxConstraints(
+            minHeight: kMinInteractiveDimension,
+          ),
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          decoration: showDivider
+              ? const BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(color: kVaultListRowBorder),
+                  ),
+                )
+              : null,
+          child: Row(
+            children: [
+              VaultEntryAvatar(entry: entry, size: 28, itemType: itemType),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      entry.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF163640),
+                      ),
+                    ),
+                    if (subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: kVaultListRowSubtitle,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: Color(0xFFB5C4CB),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 bool _showsAccountInlineIcon(KdbxEntry entry, String subtitle) {
   final value = subtitle.trim();
   if (value.isEmpty) {

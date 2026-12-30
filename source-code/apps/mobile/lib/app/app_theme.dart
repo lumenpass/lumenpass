@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/ui/lumen_brand_chrome.dart';
+
 class AppTheme {
   static const Color deepTeal = Color(0xFF0F3E47);
   static const Color ink = Color(0xFF0B1E23);
@@ -12,11 +14,18 @@ class AppTheme {
     );
     return ThemeData(
       useMaterial3: true,
-      colorScheme: scheme.copyWith(
-        primary: deepTeal,
-        surface: mist,
-      ),
+      fontFamily: 'Ubuntu Sans',
+      colorScheme: scheme.copyWith(primary: deepTeal, surface: mist),
       scaffoldBackgroundColor: const Color(0xFFF4FAFB),
+      // Keep the on colors even when a switch is locked by another option.
+      switchTheme: const SwitchThemeData(
+        trackColor: WidgetStateProperty<Color?>.fromMap({
+          WidgetState.selected: lumenBrandInk,
+        }),
+        thumbColor: WidgetStateProperty<Color?>.fromMap({
+          WidgetState.selected: Colors.white,
+        }),
+      ),
       appBarTheme: const AppBarTheme(
         centerTitle: true,
         scrolledUnderElevation: 0,
@@ -26,13 +35,16 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: deepTeal,
-          foregroundColor: Colors.white,
-          minimumSize: const Size.fromHeight(52),
+          backgroundColor: Colors.white,
+          foregroundColor: deepTeal,
+          elevation: 2,
+          shadowColor: const Color(0x22000000),
+          side: const BorderSide(color: Color(0x22000000), width: 0.8),
+          minimumSize: const Size.fromHeight(48),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(11),
           ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
       textTheme: const TextTheme(
@@ -42,16 +54,9 @@ class AppTheme {
           height: 1.05,
           letterSpacing: -0.5,
         ),
-        bodyMedium: TextStyle(
-          fontSize: 14,
-          height: 1.45,
-        ),
-        labelLarge: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
-        ),
+        bodyMedium: TextStyle(fontSize: 14, height: 1.45),
+        labelLarge: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
       ),
     );
   }
 }
-

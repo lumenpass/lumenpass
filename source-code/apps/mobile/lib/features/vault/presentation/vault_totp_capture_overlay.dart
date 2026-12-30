@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../../core/ui/lumen_brand_chrome.dart';
+import '../../../core/ui/lumen_text_field.dart';
+
 Future<String?> showTotpCaptureOverlay(BuildContext context) {
   return Navigator.of(context).push<String>(
     PageRouteBuilder<String>(
@@ -232,28 +235,16 @@ class _TotpCaptureOverlayState extends State<_TotpCaptureOverlay> {
             ),
           ),
           const SizedBox(height: 12),
-          FilledButton.icon(
+          LumenGlassButton.primary(
+            label: _isLaunchingScanner
+                ? 'Opening camera...'
+                : 'Scan QR With Camera',
+            icon: Icons.qr_code_scanner_rounded,
+            expanded: true,
+            height: 44,
+            borderRadius: 10,
+            isLoading: _isLaunchingScanner,
             onPressed: _isLaunchingScanner ? null : _scanWithCamera,
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF0A3B48),
-              minimumSize: const Size.fromHeight(44),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            icon: _isLaunchingScanner
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.qr_code_scanner_rounded, size: 18),
-            label: Text(
-              _isLaunchingScanner ? 'Opening camera...' : 'Scan QR With Camera',
-            ),
           ),
           const SizedBox(height: 12),
           Row(
@@ -273,41 +264,15 @@ class _TotpCaptureOverlayState extends State<_TotpCaptureOverlay> {
             ],
           ),
           const SizedBox(height: 14),
-          TextField(
+          LumenTextField(
             controller: _manualCtrl,
+            label: '2FA setup key',
+            hintText: 'Authenticator URL or Base32 key',
+            leadingIcon: Icons.key_rounded,
             onChanged: (_) => setState(() => _error = null),
             onSubmitted: (_) => _goToPreview(),
-            style: const TextStyle(
-              color: Color(0xFF1F2937),
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-            ),
-            decoration: InputDecoration(
-              hintText: 'otpauth://totp/... or TOTP secret (Base32)',
-              hintStyle: const TextStyle(
-                color: Color(0xFF98A2B3),
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 12,
-              ),
-              fillColor: const Color(0xFFF7F9FB),
-              filled: true,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFD8DEE8)),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFD8DEE8)),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFF4B6CFF)),
-              ),
-            ),
+            autocorrect: false,
+            enableSuggestions: false,
           ),
           if (_error != null) ...<Widget>[
             const SizedBox(height: 10),
@@ -324,31 +289,22 @@ class _TotpCaptureOverlayState extends State<_TotpCaptureOverlay> {
           Row(
             children: <Widget>[
               Expanded(
-                child: OutlinedButton(
+                child: LumenGlassButton.secondary(
+                  label: 'Cancel',
+                  expanded: true,
+                  height: 42,
+                  borderRadius: 10,
                   onPressed: widget.onClose,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF3E4A5E),
-                    side: const BorderSide(color: Color(0xFFD6DCE6)),
-                    minimumSize: const Size.fromHeight(42),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  child: const Text('Cancel'),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: FilledButton(
+                child: LumenGlassButton.primary(
+                  label: 'Continue',
+                  expanded: true,
+                  height: 42,
+                  borderRadius: 10,
                   onPressed: canContinue ? _goToPreview : null,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF0A3B48),
-                    minimumSize: const Size.fromHeight(42),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  child: const Text('Continue'),
                 ),
               ),
             ],
@@ -545,31 +501,22 @@ class _TotpCaptureOverlayState extends State<_TotpCaptureOverlay> {
           Row(
             children: <Widget>[
               Expanded(
-                child: OutlinedButton(
+                child: LumenGlassButton.secondary(
+                  label: 'Cancel',
+                  expanded: true,
+                  height: 42,
+                  borderRadius: 10,
                   onPressed: widget.onClose,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF3E4A5E),
-                    side: const BorderSide(color: Color(0xFFD6DCE6)),
-                    minimumSize: const Size.fromHeight(42),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  child: const Text('Cancel'),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: FilledButton(
+                child: LumenGlassButton.primary(
+                  label: 'Use This 2FA',
+                  expanded: true,
+                  height: 42,
+                  borderRadius: 10,
                   onPressed: () => Navigator.of(context).pop(url),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF0A3B48),
-                    minimumSize: const Size.fromHeight(42),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  child: const Text('Use This 2FA'),
                 ),
               ),
             ],

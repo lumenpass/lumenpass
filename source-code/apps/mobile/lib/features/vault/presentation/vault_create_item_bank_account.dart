@@ -89,6 +89,7 @@ class _AddBankAccountItemModalState
         label: 'PIN',
         valueHint: 'password',
         isSecret: true,
+        isPin: true,
         removable: true,
       ),
     ];
@@ -484,15 +485,6 @@ class _AddBankAccountItemModalState
     );
 
     final modalTheme = Theme.of(context).copyWith(
-      inputDecorationTheme: const InputDecorationTheme(
-        filled: false,
-        fillColor: Colors.transparent,
-        border: InputBorder.none,
-        enabledBorder: InputBorder.none,
-        focusedBorder: InputBorder.none,
-        isDense: true,
-        contentPadding: EdgeInsets.zero,
-      ),
       textSelectionTheme: const TextSelectionThemeData(
         cursorColor: Color(0xFF2F6BFF),
         selectionColor: Color(0x1F2F6BFF),
@@ -535,31 +527,11 @@ class _AddBankAccountItemModalState
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
-              child: Container(
-                height: 40,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF7F8FB),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFE8ECF3)),
-                ),
-                alignment: Alignment.centerLeft,
-                child: TextField(
-                  controller: _titleController,
-                  maxLines: 1,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    color: Color(0xFF2E3138),
-                    fontWeight: FontWeight.w700,
-                  ),
-                  decoration: const InputDecoration(
-                    border: InputBorder.none,
-                    isCollapsed: true,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
+              child: ItemTitleField(
+                controller: _titleController,
+                hintText: 'Bank account name',
               ),
             ),
           ],
@@ -590,38 +562,10 @@ class _AddBankAccountItemModalState
                     setState(() => _selectedCategoryUuid = value),
               ),
               const SizedBox(height: 12),
-              InkWell(
+              AddMoreFieldsButton(
+                expanded: _showAddMoreOptions,
                 onTap: () =>
                     setState(() => _showAddMoreOptions = !_showAddMoreOptions),
-                borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  height: 34,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF5F7FB),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      Text(
-                        '+ add more',
-                        style: itemText(
-                          12,
-                          const Color(0xFF0B63E5),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const Spacer(),
-                      Icon(
-                        _showAddMoreOptions
-                            ? TablerIcons.chevron_up
-                            : TablerIcons.chevron_down,
-                        size: 14,
-                        color: const Color(0xFF6A7282),
-                      ),
-                    ],
-                  ),
-                ),
               ),
               if (_showAddMoreOptions) ...[
                 const SizedBox(height: 8),
@@ -648,21 +592,10 @@ class _AddBankAccountItemModalState
                 maxLines: 4,
                 minLines: 4,
                 icon: TablerIcons.notes,
-                iconColor: const Color(0xFF6D63D6),
                 hintText: 'Add any notes about this item here.',
               ),
-              const SizedBox(height: 16),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'tags',
-                  style: itemText(
-                    12,
-                    const Color(0xFF6D63D6),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
+              const SizedBox(height: 14),
+              const TagsSectionHeader(),
               const SizedBox(height: 6),
               TagEditor(
                 tags: _tags,
@@ -678,14 +611,6 @@ class _AddBankAccountItemModalState
         footer: Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            LoginFooterButton(
-              label: 'Cancel',
-              backgroundColor: const Color(0xFFEBEEF3),
-              textColor: const Color(0xFF3E4B60),
-              borderColor: const Color(0xFFC0C9D4),
-              onTap: _isSaving ? null : _confirmClose,
-            ),
-            const SizedBox(width: 10),
             LoginFooterButton(
               label: _isSaving ? 'Saving...' : 'Save',
               backgroundColor: kPrimaryButtonColor,
