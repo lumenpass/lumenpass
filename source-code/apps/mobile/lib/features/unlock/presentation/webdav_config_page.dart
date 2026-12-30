@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/services/cloud_database_service.dart';
 import '../../../core/services/webdav_service.dart';
 import '../../../core/ui/lumen_brand_chrome.dart';
+import '../../../core/ui/lumen_text_field.dart';
 
 const _kInk = Color(0xFF0A3B48);
 const _kBg = Color(0xFFF4F9FA);
@@ -50,8 +51,9 @@ class _WebDavConfigPageState extends ConsumerState<WebDavConfigPage> {
     super.initState();
     final cfg = widget.initialConfig;
     _hostController = TextEditingController(text: cfg?.host ?? '');
-    _portController =
-        TextEditingController(text: cfg != null ? cfg.port.toString() : '443');
+    _portController = TextEditingController(
+      text: cfg != null ? cfg.port.toString() : '443',
+    );
     _usernameController = TextEditingController(text: cfg?.username ?? '');
     _passwordController = TextEditingController(text: cfg?.password ?? '');
     _pathController = TextEditingController(text: cfg?.rootPath ?? '');
@@ -170,9 +172,9 @@ class _WebDavConfigPageState extends ConsumerState<WebDavConfigPage> {
       await CloudDatabaseService.instance.verifyWebDavWritable(config);
       await CloudDatabaseService.instance.connectWebDav(config);
       if (!mounted) return;
-      Navigator.of(context).pop(
-        ref.read(cloudWebDavAccountProvider) ?? config.accountLabel,
-      );
+      Navigator.of(
+        context,
+      ).pop(ref.read(cloudWebDavAccountProvider) ?? config.accountLabel);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -293,83 +295,34 @@ class _WebDavConfigPageState extends ConsumerState<WebDavConfigPage> {
     bool readOnly = false,
     bool invalidatesConnection = false,
   }) {
-    final error = _fieldErrors[errorKey];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          label,
-          style: TextStyle(
-            color: enabled ? _kInk : _kMuted,
-            fontWeight: FontWeight.w700,
-            fontSize: 13,
-          ),
-        ),
-        const SizedBox(height: 6),
-        TextField(
-          controller: controller,
-          enabled: enabled,
-          readOnly: readOnly,
-          obscureText: obscure,
-          enableSuggestions: false,
-          autocorrect: false,
-          keyboardType: keyboardType,
-          inputFormatters: inputFormatters,
-          style: const TextStyle(color: _kInk, fontSize: 14),
-          onChanged: (_) {
-            final resetVerification =
-                invalidatesConnection && _connectionVerified;
-            if (_fieldErrors.containsKey(errorKey) ||
-                _message != null ||
-                resetVerification) {
-              setState(() {
-                _fieldErrors = Map<String, String>.from(_fieldErrors)
-                  ..remove(errorKey);
-                _message = null;
-                _messageOk = false;
-                if (resetVerification) _connectionVerified = false;
-              });
-            }
-          },
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: TextStyle(color: _kMuted.withValues(alpha: 0.8)),
-            prefixIcon: Icon(icon, size: 20, color: _kMuted),
-            suffixIcon: suffix,
-            filled: true,
-            fillColor: enabled ? Colors.white : const Color(0xFFEFF1F4),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                color: error != null ? _kDanger : _kBorder,
-              ),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                color: error != null ? _kDanger : _kBorder,
-              ),
-            ),
-            disabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: _kBorder),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                color: error != null ? _kDanger : _kInk,
-                width: 1.5,
-              ),
-            ),
-          ),
-        ),
-        if (error != null) ...<Widget>[
-          const SizedBox(height: 4),
-          Text(error, style: const TextStyle(color: _kDanger, fontSize: 11)),
-        ],
-      ],
+    return LumenTextField(
+      controller: controller,
+      label: label,
+      leadingIcon: icon,
+      hintText: hint,
+      suffixIcon: suffix,
+      errorText: _fieldErrors[errorKey],
+      enabled: enabled,
+      readOnly: readOnly,
+      obscureText: obscure,
+      enableSuggestions: false,
+      autocorrect: false,
+      keyboardType: keyboardType,
+      inputFormatters: inputFormatters,
+      onChanged: (_) {
+        final resetVerification = invalidatesConnection && _connectionVerified;
+        if (_fieldErrors.containsKey(errorKey) ||
+            _message != null ||
+            resetVerification) {
+          setState(() {
+            _fieldErrors = Map<String, String>.from(_fieldErrors)
+              ..remove(errorKey);
+            _message = null;
+            _messageOk = false;
+            if (resetVerification) _connectionVerified = false;
+          });
+        }
+      },
     );
   }
 
@@ -378,7 +331,7 @@ class _WebDavConfigPageState extends ConsumerState<WebDavConfigPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Expanded(
               child: _field(
@@ -431,9 +384,7 @@ class _WebDavConfigPageState extends ConsumerState<WebDavConfigPage> {
 
   Widget _buildMessage() {
     final inProgress = _busy;
-    final color = inProgress
-        ? _kInk
-        : (_messageOk ? _kSuccess : _kDanger);
+    final color = inProgress ? _kInk : (_messageOk ? _kSuccess : _kDanger);
     final bg = inProgress
         ? const Color(0xFFEFF3FF)
         : (_messageOk ? const Color(0xFFECFDF5) : const Color(0xFFFEF2F2));
@@ -461,7 +412,10 @@ class _WebDavConfigPageState extends ConsumerState<WebDavConfigPage> {
             ),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(_message!, style: TextStyle(color: color, fontSize: 12)),
+            child: Text(
+              _message!,
+              style: TextStyle(color: color, fontSize: 12),
+            ),
           ),
         ],
       ),
@@ -540,10 +494,11 @@ class _WebDavFolderBrowserPageState extends State<_WebDavFolderBrowserPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('New Folder'),
-        content: TextField(
+        content: LumenTextField(
           controller: controller,
+          label: 'Folder name',
+          leadingIcon: Icons.folder_outlined,
           autofocus: true,
-          decoration: const InputDecoration(hintText: 'Folder name'),
           onSubmitted: (v) => Navigator.of(ctx).pop(v.trim()),
         ),
         actions: <Widget>[
@@ -610,26 +565,28 @@ class _WebDavFolderBrowserPageState extends State<_WebDavFolderBrowserPage> {
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
                   : _error != null
-                      ? _buildError()
-                      : folders.isEmpty
-                          ? Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(24),
-                                child: Text(
-                                  'No subfolders here.\n'
-                                  'Use "Select This Folder" to choose this level.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                      color: _kMuted, fontSize: 13, height: 1.4),
-                                ),
-                              ),
-                            )
-                          : ListView.builder(
-                              padding:
-                                  const EdgeInsets.fromLTRB(14, 12, 14, 14),
-                              itemCount: folders.length,
-                              itemBuilder: (_, i) => _folderTile(folders[i]),
-                            ),
+                  ? _buildError()
+                  : folders.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          'No subfolders here.\n'
+                          'Use "Select This Folder" to choose this level.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: _kMuted,
+                            fontSize: 13,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                      itemCount: folders.length,
+                      itemBuilder: (_, i) => _folderTile(folders[i]),
+                    ),
             ),
             _buildFooter(),
           ],
@@ -664,12 +621,17 @@ class _WebDavFolderBrowserPageState extends State<_WebDavFolderBrowserPage> {
             for (int i = 0; i < _breadcrumb.length; i++) ...<Widget>[
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 6),
-                child: Icon(Icons.chevron_right, size: 14, color: lumenBrandMuted),
+                child: Icon(
+                  Icons.chevron_right,
+                  size: 14,
+                  color: lumenBrandMuted,
+                ),
               ),
               GestureDetector(
                 onTap: () {
-                  setState(() =>
-                      _breadcrumb.removeRange(i + 1, _breadcrumb.length));
+                  setState(
+                    () => _breadcrumb.removeRange(i + 1, _breadcrumb.length),
+                  );
                   _load();
                 },
                 child: Text(

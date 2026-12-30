@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
 
@@ -7,6 +6,7 @@ import '../../../core/repository/providers.dart';
 import '../../../core/ui/app_snack_bar.dart';
 import '../../../core/ui/app_svg_icons.dart';
 import '../../../core/ui/lumen_brand_chrome.dart';
+import '../../../core/ui/lumen_text_field.dart';
 import '../application/vault_entries_providers.dart';
 import '../application/vault_items_list_providers.dart';
 import 'vault_create_item_models.dart';
@@ -1351,10 +1351,8 @@ class _CategoryEditorDialog extends ConsumerStatefulWidget {
 }
 
 class _CategoryEditorDialogState extends ConsumerState<_CategoryEditorDialog> {
-  static const _ink = Color(0xFF0A3B48);
   static const _background = Color(0xFFF2F4F6);
   static const _card = Colors.white;
-  static const _text = Color(0xFF0A3B48);
   static const _muted = Color(0xFF6B7A83);
   static const _border = Color(0xFFE3EAF0);
 
@@ -1421,105 +1419,29 @@ class _CategoryEditorDialogState extends ConsumerState<_CategoryEditorDialog> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Padding(
-                            padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
-                            child: Text(
-                              'CATEGORY NAME',
-                              style: TextStyle(
-                                color: _muted,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.6,
-                              ),
-                            ),
-                          ),
-                          _editorCard(
-                            borderColor: _error == null
+                          LumenTextField(
+                            controller: _nameCtrl,
+                            label: 'Category name',
+                            hintText: 'Enter a category name',
+                            leadingIcon: Icons.folder_outlined,
+                            enabled: !_saving,
+                            autofocus: true,
+                            errorText: _error,
+                            suffixIcon: imagePath == null
                                 ? null
-                                : const Color(0xFFDC2626),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 40,
-                                    height: 40,
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFE8EEF9),
-                                      shape: BoxShape.circle,
-                                      border: Border.all(color: _border),
-                                    ),
-                                    clipBehavior: Clip.antiAlias,
-                                    child: imagePath == null
-                                        ? const Icon(
-                                            Icons.folder_outlined,
-                                            size: 20,
-                                            color: Color(0xFF5A78C5),
-                                          )
-                                        : Image.asset(
-                                            imagePath,
-                                            fit: BoxFit.cover,
-                                            errorBuilder:
-                                                (
-                                                  context,
-                                                  error,
-                                                  stackTrace,
-                                                ) => const Icon(
-                                                  Icons.folder_outlined,
-                                                  size: 20,
-                                                  color: Color(0xFF5A78C5),
-                                                ),
-                                          ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: TextField(
-                                      controller: _nameCtrl,
-                                      enabled: !_saving,
-                                      autofocus: true,
-                                      style: const TextStyle(
-                                        color: _text,
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                      decoration: const InputDecoration(
-                                        border: InputBorder.none,
-                                        isDense: true,
-                                        contentPadding: EdgeInsets.symmetric(
-                                          vertical: 10,
-                                        ),
-                                        hintText: 'Enter a category name',
-                                        hintStyle: TextStyle(
-                                          color: _muted,
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
+                                : Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child: Image.asset(
+                                      imagePath,
+                                      width: 24,
+                                      height: 24,
+                                      fit: BoxFit.contain,
+                                      excludeFromSemantics: true,
+                                      errorBuilder: (_, _, _) =>
+                                          const SizedBox.shrink(),
                                     ),
                                   ),
-                                ],
-                              ),
-                            ),
                           ),
-                          if (_error != null) ...[
-                            const SizedBox(height: 8),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                              ),
-                              child: Text(
-                                _error!,
-                                style: const TextStyle(
-                                  color: Color(0xFFDC2626),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
                           const SizedBox(height: 18),
                           const Padding(
                             padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
@@ -1632,12 +1554,11 @@ class _CategoryEditorDialogState extends ConsumerState<_CategoryEditorDialog> {
     );
   }
 
-  Widget _editorCard({required Widget child, Color? borderColor}) {
+  Widget _editorCard({required Widget child}) {
     const radius = BorderRadius.all(Radius.circular(8));
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
-        border: borderColor == null ? null : Border.all(color: borderColor),
         boxShadow: const [
           BoxShadow(
             color: Color(0x100A3B48),

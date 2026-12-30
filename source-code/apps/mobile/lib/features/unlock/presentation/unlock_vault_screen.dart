@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +15,7 @@ import '../../../core/repository/vault_write_scheduler_provider.dart';
 import '../../../core/services/cloud_vault_cache.dart';
 import '../../../core/ui/app_snack_bar.dart';
 import '../../../core/ui/lumen_brand_chrome.dart';
+import '../../../core/ui/lumen_text_field.dart';
 import '../../../core/ui/lumenpass_wordmark.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../home/presentation/home_screen.dart';
@@ -28,7 +28,6 @@ const _unlockInk = Color(0xFF0A3B48);
 const _unlockText = Color(0xFF0B1F26);
 const _unlockMuted = Color(0xFF5C7680);
 const _unlockSoftBorder = Color(0xFFE1ECF1);
-const _unlockField = Color(0xF4F8FBFC);
 
 String _unlockVaultStorageIconAsset(String storageType) {
   return switch (storageType) {
@@ -832,10 +831,9 @@ class _CredentialCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _PanelLabel(passwordLabel),
-                        const SizedBox(height: 10),
                         _PasswordInput(
                           controller: passwordController,
+                          label: passwordLabel,
                           hintText: passwordHint,
                           obscureText: obscurePassword,
                           enabled: !emptyPassword && !isUnlocking,
@@ -846,8 +844,9 @@ class _CredentialCard extends StatelessWidget {
                         _SwitchRow(
                           title: emptyPasswordLabel,
                           value: emptyPassword,
-                          onChanged:
-                              isUnlocking ? null : onEmptyPasswordChanged,
+                          onChanged: isUnlocking
+                              ? null
+                              : onEmptyPasswordChanged,
                         ),
                         const SizedBox(height: 4),
                         _SwitchRow(
@@ -903,6 +902,7 @@ class _PanelLabel extends StatelessWidget {
 class _PasswordInput extends StatelessWidget {
   const _PasswordInput({
     required this.controller,
+    required this.label,
     required this.hintText,
     required this.obscureText,
     required this.enabled,
@@ -911,6 +911,7 @@ class _PasswordInput extends StatelessWidget {
   });
 
   final TextEditingController controller;
+  final String label;
   final String hintText;
   final bool obscureText;
   final bool enabled;
@@ -919,80 +920,31 @@ class _PasswordInput extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedOpacity(
-      duration: const Duration(milliseconds: 180),
-      opacity: enabled ? 1 : 0.58,
-      child: Container(
-        height: 50,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          color: _unlockField,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: _unlockSoftBorder),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              Icons.lock_outline_rounded,
-              size: 18,
-              color: _unlockInk.withValues(alpha: 0.58),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextField(
-                controller: controller,
-                obscureText: obscureText,
-                enabled: enabled,
-                style: const TextStyle(
-                  color: _unlockInk,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0,
-                ),
-                decoration: InputDecoration(
-                  hintText: hintText,
-                  hintStyle: const TextStyle(
-                    color: Color(0xFF879AA2),
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0,
-                  ),
-                  border: InputBorder.none,
-                  isDense: true,
-                  contentPadding: EdgeInsets.zero,
-                ),
-                onSubmitted: (_) => onSubmitted(),
-              ),
-            ),
-            Tooltip(
-              message: obscureText
-                  ? 'Show master password'
-                  : 'Hide master password',
-              child: TextButton.icon(
-                onPressed: enabled ? onToggleObscure : null,
-                style: TextButton.styleFrom(
-                  foregroundColor: _unlockInk.withValues(alpha: 0.72),
-                  disabledForegroundColor: _unlockInk.withValues(alpha: 0.28),
-                  minimumSize: const Size(76, 40),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  visualDensity: VisualDensity.compact,
-                  textStyle: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0,
-                  ),
-                ),
-                icon: Icon(
-                  obscureText
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                  size: 18,
-                ),
-                label: Text(obscureText ? 'Show' : 'Hide'),
-              ),
-            ),
-          ],
+    return LumenTextField(
+      controller: controller,
+      label: label,
+      hintText: hintText,
+      leadingIcon: Icons.lock_outline_rounded,
+      obscureText: obscureText,
+      enabled: enabled,
+      autocorrect: false,
+      enableSuggestions: false,
+      onSubmitted: (_) => onSubmitted(),
+      suffixIcon: Tooltip(
+        message: obscureText ? 'Show master password' : 'Hide master password',
+        child: TextButton.icon(
+          onPressed: enabled ? onToggleObscure : null,
+          style: TextButton.styleFrom(
+            foregroundColor: _unlockMuted,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+          ),
+          icon: Icon(
+            obscureText
+                ? Icons.visibility_outlined
+                : Icons.visibility_off_outlined,
+            size: 18,
+          ),
+          label: Text(obscureText ? 'Show' : 'Hide'),
         ),
       ),
     );
@@ -1404,138 +1356,138 @@ class _PinEntrySheetState extends State<_PinEntrySheet> {
               ),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: _unlockInk.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
+                child: Column(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: _unlockInk.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(2),
                       ),
-                      const SizedBox(height: 18),
-                      const Text(
-                        'Enter your PIN',
+                    ),
+                    const SizedBox(height: 18),
+                    const Text(
+                      'Enter your PIN',
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: _unlockInk,
+                        letterSpacing: 0,
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: List<Widget>.generate(6, (i) {
+                        final filled = i < _digits.length;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 7),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            curve: Curves.easeOutCubic,
+                            width: filled ? 16 : 13,
+                            height: filled ? 16 : 13,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: filled ? _unlockInk : Colors.white,
+                              border: Border.all(
+                                color: filled
+                                    ? _unlockInk
+                                    : _unlockInk.withValues(alpha: 0.22),
+                                width: 1.4,
+                              ),
+                              boxShadow: filled
+                                  ? [
+                                      BoxShadow(
+                                        color: _unlockInk.withValues(
+                                          alpha: 0.18,
+                                        ),
+                                        blurRadius: 8,
+                                        spreadRadius: -2,
+                                      ),
+                                    ]
+                                  : null,
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                    const SizedBox(height: 24),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          for (final row in <List<int>>[
+                            [1, 2, 3],
+                            [4, 5, 6],
+                            [7, 8, 9],
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Row(
+                                children: row
+                                    .map(
+                                      (n) => Expanded(
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                          ),
+                                          child: _PinKey(
+                                            label: '$n',
+                                            onTap: () => _addDigit(n),
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            ),
+                          Row(
+                            children: [
+                              const Expanded(child: SizedBox()),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                  child: _PinKey(
+                                    label: '0',
+                                    onTap: () => _addDigit(0),
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                  child: _PinKey(
+                                    icon: Icons.backspace_outlined,
+                                    enabled: _digits.isNotEmpty,
+                                    onTap: _removeDigit,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text(
+                        'Cancel',
                         style: TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          color: _unlockInk,
+                          color: _unlockMuted,
+                          fontWeight: FontWeight.w700,
                           letterSpacing: 0,
                         ),
                       ),
-                      const SizedBox(height: 22),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: List<Widget>.generate(6, (i) {
-                          final filled = i < _digits.length;
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 7),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 180),
-                              curve: Curves.easeOutCubic,
-                              width: filled ? 16 : 13,
-                              height: filled ? 16 : 13,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: filled ? _unlockInk : Colors.white,
-                                border: Border.all(
-                                  color: filled
-                                      ? _unlockInk
-                                      : _unlockInk.withValues(alpha: 0.22),
-                                  width: 1.4,
-                                ),
-                                boxShadow: filled
-                                    ? [
-                                        BoxShadow(
-                                          color: _unlockInk.withValues(
-                                            alpha: 0.18,
-                                          ),
-                                          blurRadius: 8,
-                                          spreadRadius: -2,
-                                        ),
-                                      ]
-                                    : null,
-                              ),
-                            ),
-                          );
-                        }),
-                      ),
-                      const SizedBox(height: 24),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            for (final row in <List<int>>[
-                              [1, 2, 3],
-                              [4, 5, 6],
-                              [7, 8, 9],
-                            ])
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: Row(
-                                  children: row
-                                      .map(
-                                        (n) => Expanded(
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                            ),
-                                            child: _PinKey(
-                                              label: '$n',
-                                              onTap: () => _addDigit(n),
-                                            ),
-                                          ),
-                                        ),
-                                      )
-                                      .toList(),
-                                ),
-                              ),
-                            Row(
-                              children: [
-                                const Expanded(child: SizedBox()),
-                                Expanded(
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                    ),
-                                    child: _PinKey(
-                                      label: '0',
-                                      onTap: () => _addDigit(0),
-                                    ),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                    ),
-                                    child: _PinKey(
-                                      icon: Icons.backspace_outlined,
-                                      enabled: _digits.isNotEmpty,
-                                      onTap: _removeDigit,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        child: const Text(
-                          'Cancel',
-                          style: TextStyle(
-                            color: _unlockMuted,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
+              ),
             );
           },
         ),
@@ -1604,10 +1556,7 @@ class _PinKey extends StatelessWidget {
 // ── Vault details card, quick switcher & security note ────────────────────────
 
 class _VaultDetailsCard extends StatelessWidget {
-  const _VaultDetailsCard({
-    required this.record,
-    required this.fileSizeBytes,
-  });
+  const _VaultDetailsCard({required this.record, required this.fileSizeBytes});
 
   final DatabaseRecord record;
   final int? fileSizeBytes;
@@ -1830,11 +1779,7 @@ class _ZeroKnowledgeNote extends StatelessWidget {
       ),
       child: const Row(
         children: [
-          Icon(
-            Icons.verified_user_outlined,
-            size: 16,
-            color: _unlockMuted,
-          ),
+          Icon(Icons.verified_user_outlined, size: 16, color: _unlockMuted),
           SizedBox(width: 9),
           Expanded(
             child: Text(

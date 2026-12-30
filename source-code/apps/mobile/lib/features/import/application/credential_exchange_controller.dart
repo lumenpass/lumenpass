@@ -84,19 +84,20 @@ class CxpImportState {
 }
 
 class CxpImportController extends StateNotifier<CxpImportState> {
-  CxpImportController(this._ref) : super(const CxpImportState()) {
-    _subscription = CredentialExchangeBridge.instance.onImport.listen(
-      _onPayloadReceived,
-    );
+  CxpImportController(this._ref, {Stream<String>? imports})
+    : super(const CxpImportState()) {
+    _subscription = (imports ?? CredentialExchangeBridge.instance.onImport)
+        .listen(_onPayloadReceived);
     // Tell the bridge we have a listener now — it will flush any payloads
     // that arrived (and were buffered) before the controller existed.
-    CredentialExchangeBridge.instance.markListenerReady();
+    if (imports == null) CredentialExchangeBridge.instance.markListenerReady();
   }
 
   final Ref _ref;
   StreamSubscription<String>? _subscription;
   static const _parser = CxfParser();
   int _payloadCounter = 0;
+  final _queuedPayloads = <String>[];
 
   @override
   void dispose() {
@@ -105,15 +106,21 @@ class CxpImportController extends StateNotifier<CxpImportState> {
   }
 
   void _onPayloadReceived(String jsonPayload) {
-    // ignore: avoid_print
-    print('[CXP-Dart] _onPayloadReceived: ${jsonPayload.length} chars');
+    // Keep a confirmed import and its result stable until explicitly dismissed.
+    // Later transfers are only parsed/presented after that, never auto-written.
+    if (state.status == CxpImportStatus.executing ||
+        state.status == CxpImportStatus.completed ||
+        state.status == CxpImportStatus.failed ||
+        _queuedPayloads.isNotEmpty) {
+      _queuedPayloads.add(jsonPayload);
+      return;
+    }
+    _receivePayload(jsonPayload);
+  }
+
+  void _receivePayload(String jsonPayload) {
     try {
       final result = _parser.parse(jsonPayload);
-      // ignore: avoid_print
-      print(
-        '[CXP-Dart] parsed ${result.items.length} items, '
-        'exporter=${result.exporterName}',
-      );
       if (result.items.isEmpty) {
         developer.log(
           'CXP: payload contained no importable items',
@@ -139,35 +146,29 @@ class CxpImportController extends StateNotifier<CxpImportState> {
             : CxpImportStatus.lockedNoVault,
         exporterName: result.exporterName,
         items: result.items,
-        selectedIndexes: <int>{
-          for (var i = 0; i < result.items.length; i++) i,
-        },
+        selectedIndexes: <int>{for (var i = 0; i < result.items.length; i++) i},
         total: result.items.length,
         payloadVersion: _payloadCounter,
       );
-    } catch (e) {
-      developer.log('CXP: parse error: $e', name: 'cxp_import');
+    } catch (_) {
+      developer.log('CXP: could not parse transfer', name: 'cxp_import');
       _payloadCounter++;
       state = CxpImportState(
         status: CxpImportStatus.failed,
-        errorMessage: 'Failed to parse credentials: $e',
+        errorMessage:
+            'Could not read the credential transfer. Please try again.',
         payloadVersion: _payloadCounter,
       );
     }
   }
 
-  /// Re-check vault state and promote from [lockedNoVault] → [received]
-  /// if the vault has since been unlocked. Bumps [payloadVersion] so the
-  /// UI listener re-fires and presents the preview sheet.
+  /// Re-check vault state without changing the retained transfer's identity.
+  /// Presentation listens to status changes as well as new payload versions.
   void retryAfterUnlock() {
     if (state.status != CxpImportStatus.lockedNoVault) return;
     final repository = _ref.read(kdbxRepositoryProvider);
     if (repository.hasOpenDatabase) {
-      _payloadCounter++;
-      state = state.copyWith(
-        status: CxpImportStatus.received,
-        payloadVersion: _payloadCounter,
-      );
+      state = state.copyWith(status: CxpImportStatus.received);
     }
   }
 
@@ -186,9 +187,7 @@ class CxpImportController extends StateNotifier<CxpImportState> {
   /// Select every parsed item.
   void selectAll() {
     state = state.copyWith(
-      selectedIndexes: <int>{
-        for (var i = 0; i < state.items.length; i++) i,
-      },
+      selectedIndexes: <int>{for (var i = 0; i < state.items.length; i++) i},
     );
   }
 
@@ -221,9 +220,7 @@ class CxpImportController extends StateNotifier<CxpImportState> {
 
     // Filter to the user's selection while preserving insertion order.
     final selectedIndexesSorted = state.selectedIndexes.toList()..sort();
-    final items = [
-      for (final idx in selectedIndexesSorted) state.items[idx],
-    ];
+    final items = [for (final idx in selectedIndexesSorted) state.items[idx]];
 
     state = state.copyWith(
       status: CxpImportStatus.executing,
@@ -247,12 +244,9 @@ class CxpImportController extends StateNotifier<CxpImportState> {
           tags: item.tags,
         );
         succeeded++;
-      } catch (e) {
+      } catch (_) {
         failed++;
-        developer.log(
-          'CXP: failed to import "${item.title}": $e',
-          name: 'cxp_import',
-        );
+        developer.log('CXP: could not import an item', name: 'cxp_import');
       }
 
       state = state.copyWith(
@@ -278,8 +272,19 @@ class CxpImportController extends StateNotifier<CxpImportState> {
       final scheduler = _ref.read(vaultWriteSchedulerProvider);
       scheduler.markDirtyImmediate();
       await scheduler.flushNow();
-    } catch (e) {
-      developer.log('CXP: save failed: $e', name: 'cxp_import');
+      // The shared scheduler reports save errors via its callback and leaves
+      // dirty state set rather than throwing. Neither path is success here.
+      if (scheduler.hasPendingWrites) {
+        throw StateError('Import persistence remains pending');
+      }
+    } catch (_) {
+      developer.log('CXP: could not save import', name: 'cxp_import');
+      state = state.copyWith(
+        status: CxpImportStatus.failed,
+        errorMessage:
+            'Could not save the imported items. Changes may still be pending. Do not import them again.',
+      );
+      return;
     }
 
     state = state.copyWith(
@@ -291,11 +296,15 @@ class CxpImportController extends StateNotifier<CxpImportState> {
   }
 
   void dismiss() {
+    if (state.status == CxpImportStatus.executing) return;
     state = const CxpImportState();
+    while (_queuedPayloads.isNotEmpty && state.status == CxpImportStatus.idle) {
+      _receivePayload(_queuedPayloads.removeAt(0));
+    }
   }
 }
 
 final cxpImportControllerProvider =
     StateNotifierProvider<CxpImportController, CxpImportState>(
-  (ref) => CxpImportController(ref),
-);
+      (ref) => CxpImportController(ref),
+    );

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/cloud_database_service.dart';
 import '../../../core/services/s3_regions.dart';
 import '../../../core/services/s3_service.dart';
 import '../../../core/ui/lumen_brand_chrome.dart';
+import '../../../core/ui/lumen_text_field.dart';
 
 const _kInk = Color(0xFF0A3B48);
 const _kBg = Color(0xFFF4F9FA);
@@ -138,9 +138,8 @@ class _S3ConfigDialogState extends ConsumerState<S3ConfigDialog> {
     if (!_connectionVerified) return;
     final selected = await Navigator.of(context).push<String?>(
       MaterialPageRoute<String?>(
-        builder: (_) => _S3PrefixBrowserPage(
-          initialPath: _pathController.text.trim(),
-        ),
+        builder: (_) =>
+            _S3PrefixBrowserPage(initialPath: _pathController.text.trim()),
         fullscreenDialog: true,
       ),
     );
@@ -170,9 +169,10 @@ class _S3ConfigDialogState extends ConsumerState<S3ConfigDialog> {
     }
     final config = _buildConfig();
     if (!config.isValid) {
-      setState(() => _fieldErrors = const {
-            'accessKey': 'Fill in all required fields.',
-          });
+      setState(
+        () =>
+            _fieldErrors = const {'accessKey': 'Fill in all required fields.'},
+      );
       return;
     }
     setState(() {
@@ -285,81 +285,43 @@ class _S3ConfigDialogState extends ConsumerState<S3ConfigDialog> {
 
   Widget _buildRegionField() {
     final error = _fieldErrors['region'];
-    final hasSelection = _selectedRegion != null &&
+    final hasSelection =
+        _selectedRegion != null &&
         kAwsRegions.any((r) => r.code == _selectedRegion);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        const Text(
-          'AWS Region',
-          style: TextStyle(
-            color: _kInk,
-            fontWeight: FontWeight.w700,
-            fontSize: 13,
-          ),
-        ),
-        const SizedBox(height: 6),
-        DropdownButtonFormField<String>(
-          isExpanded: true,
-          menuMaxHeight: 320,
-          decoration: InputDecoration(
-            hintText: 'Select a region',
-            hintStyle: TextStyle(color: _kMuted.withValues(alpha: 0.8)),
-            prefixIcon:
-                const Icon(Icons.public_rounded, size: 20, color: _kMuted),
-            filled: true,
-            fillColor: Colors.white,
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                color: error != null ? _kDanger : _kBorder,
+    return DropdownButtonFormField<String>(
+      isExpanded: true,
+      menuMaxHeight: 320,
+      decoration: lumenFormDecoration(
+        label: 'AWS Region',
+        leadingIcon: Icons.public_rounded,
+        hintText: 'Select a region',
+        errorText: error,
+      ),
+      initialValue: hasSelection ? _selectedRegion : null,
+      items: kAwsRegions
+          .map(
+            (region) => DropdownMenuItem<String>(
+              value: region.code,
+              child: Text(
+                '${region.label} (${region.code})',
+                style: const TextStyle(color: _kInk, fontSize: 14),
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                color: error != null ? _kDanger : _kBorder,
-              ),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                color: error != null ? _kDanger : _kInk,
-                width: 1.5,
-              ),
-            ),
-          ),
-          value: hasSelection ? _selectedRegion : null,
-          items: kAwsRegions
-              .map((r) => DropdownMenuItem<String>(
-                    value: r.code,
-                    child: Text(
-                      '${r.label} (${r.code})',
-                      style: const TextStyle(color: _kInk, fontSize: 14),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ))
-              .toList(),
-          onChanged: (value) {
-            if (value == null) return;
-            setState(() {
-              _selectedRegion = value;
-              if (_fieldErrors.containsKey('region')) {
-                _fieldErrors = Map<String, String>.from(_fieldErrors)
-                  ..remove('region');
-              }
-            });
-            _invalidateConnection();
-          },
-        ),
-        if (error != null) ...<Widget>[
-          const SizedBox(height: 4),
-          Text(error, style: const TextStyle(color: _kDanger, fontSize: 11)),
-        ],
-      ],
+          )
+          .toList(),
+      onChanged: (value) {
+        if (value == null) return;
+        setState(() {
+          _selectedRegion = value;
+          if (_fieldErrors.containsKey('region')) {
+            _fieldErrors = Map<String, String>.from(_fieldErrors)
+              ..remove('region');
+          }
+        });
+        _invalidateConnection();
+      },
     );
   }
 
@@ -371,89 +333,36 @@ class _S3ConfigDialogState extends ConsumerState<S3ConfigDialog> {
     required IconData icon,
     bool obscure = false,
     Widget? suffix,
-    TextInputType? keyboardType,
-    List<TextInputFormatter>? inputFormatters,
     bool enabled = true,
     bool readOnly = false,
     bool invalidatesConnection = false,
   }) {
-    final error = _fieldErrors[errorKey];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text(
-          label,
-          style: TextStyle(
-            color: enabled ? _kInk : _kMuted,
-            fontWeight: FontWeight.w700,
-            fontSize: 13,
-          ),
-        ),
-        const SizedBox(height: 6),
-        TextField(
-          controller: controller,
-          enabled: enabled,
-          readOnly: readOnly,
-          obscureText: obscure,
-          enableSuggestions: false,
-          autocorrect: false,
-          keyboardType: keyboardType,
-          inputFormatters: inputFormatters,
-          style: const TextStyle(color: _kInk, fontSize: 14),
-          onChanged: (_) {
-            final resetVerification =
-                invalidatesConnection && _connectionVerified;
-            if (_fieldErrors.containsKey(errorKey) ||
-                _message != null ||
-                resetVerification) {
-              setState(() {
-                _fieldErrors = Map<String, String>.from(_fieldErrors)
-                  ..remove(errorKey);
-                _message = null;
-                _messageOk = false;
-                if (resetVerification) _connectionVerified = false;
-              });
-            }
-          },
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: TextStyle(color: _kMuted.withValues(alpha: 0.8)),
-            prefixIcon: Icon(icon, size: 20, color: _kMuted),
-            suffixIcon: suffix,
-            filled: true,
-            fillColor: enabled ? Colors.white : const Color(0xFFEFF1F4),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                color: error != null ? _kDanger : _kBorder,
-              ),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                color: error != null ? _kDanger : _kBorder,
-              ),
-            ),
-            disabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: _kBorder),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                color: error != null ? _kDanger : _kInk,
-                width: 1.5,
-              ),
-            ),
-          ),
-        ),
-        if (error != null) ...<Widget>[
-          const SizedBox(height: 4),
-          Text(error, style: const TextStyle(color: _kDanger, fontSize: 11)),
-        ],
-      ],
+    return LumenTextField(
+      controller: controller,
+      label: label,
+      leadingIcon: icon,
+      hintText: hint,
+      suffixIcon: suffix,
+      errorText: _fieldErrors[errorKey],
+      enabled: enabled,
+      readOnly: readOnly,
+      obscureText: obscure,
+      enableSuggestions: false,
+      autocorrect: false,
+      onChanged: (_) {
+        final resetVerification = invalidatesConnection && _connectionVerified;
+        if (_fieldErrors.containsKey(errorKey) ||
+            _message != null ||
+            resetVerification) {
+          setState(() {
+            _fieldErrors = Map<String, String>.from(_fieldErrors)
+              ..remove(errorKey);
+            _message = null;
+            _messageOk = false;
+            if (resetVerification) _connectionVerified = false;
+          });
+        }
+      },
     );
   }
 
@@ -462,7 +371,7 @@ class _S3ConfigDialogState extends ConsumerState<S3ConfigDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Expanded(
               child: _field(
@@ -547,8 +456,7 @@ class _S3PrefixBrowserPageState extends State<_S3PrefixBrowserPage> {
   bool _creating = false;
   String? _error;
 
-  String get _currentPath =>
-      _breadcrumb.isEmpty ? '' : _breadcrumb.last.id;
+  String get _currentPath => _breadcrumb.isEmpty ? '' : _breadcrumb.last.id;
 
   @override
   void initState() {
@@ -595,10 +503,11 @@ class _S3PrefixBrowserPageState extends State<_S3PrefixBrowserPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('New Folder'),
-        content: TextField(
+        content: LumenTextField(
           controller: controller,
+          label: 'Folder name',
+          leadingIcon: Icons.folder_outlined,
           autofocus: true,
-          decoration: const InputDecoration(hintText: 'Folder name'),
           onSubmitted: (v) => Navigator.of(ctx).pop(v.trim()),
         ),
         actions: <Widget>[
@@ -620,11 +529,13 @@ class _S3PrefixBrowserPageState extends State<_S3PrefixBrowserPage> {
       if (!mounted) return;
       setState(() {
         _creating = false;
-        _breadcrumb.add(CloudFolder(
-          id: _currentPath.isEmpty ? '$name/' : '$_currentPath$name/',
-          name: name,
-          path: _currentPath.isEmpty ? '$name/' : '$_currentPath$name/',
-        ));
+        _breadcrumb.add(
+          CloudFolder(
+            id: _currentPath.isEmpty ? '$name/' : '$_currentPath$name/',
+            name: name,
+            path: _currentPath.isEmpty ? '$name/' : '$_currentPath$name/',
+          ),
+        );
       });
       _load();
     } catch (e) {
@@ -664,28 +575,28 @@ class _S3PrefixBrowserPageState extends State<_S3PrefixBrowserPage> {
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
                   : _error != null
-                      ? _buildError()
-                      : folders.isEmpty
-                          ? Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(24),
-                                child: Text(
-                                  'No subfolders here.\n'
-                                  'Use "Select This Folder" to choose this level.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                      color: _kMuted,
-                                      fontSize: 13,
-                                      height: 1.4),
-                                ),
-                              ),
-                            )
-                          : ListView.builder(
-                              padding:
-                                  const EdgeInsets.fromLTRB(14, 12, 14, 14),
-                              itemCount: folders.length,
-                              itemBuilder: (_, i) => _folderTile(folders[i]),
-                            ),
+                  ? _buildError()
+                  : folders.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          'No subfolders here.\n'
+                          'Use "Select This Folder" to choose this level.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: _kMuted,
+                            fontSize: 13,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                      itemCount: folders.length,
+                      itemBuilder: (_, i) => _folderTile(folders[i]),
+                    ),
             ),
             _buildFooter(),
           ],
@@ -720,13 +631,17 @@ class _S3PrefixBrowserPageState extends State<_S3PrefixBrowserPage> {
             for (int i = 0; i < _breadcrumb.length; i++) ...<Widget>[
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 6),
-                child: Icon(Icons.chevron_right,
-                    size: 14, color: lumenBrandMuted),
+                child: Icon(
+                  Icons.chevron_right,
+                  size: 14,
+                  color: lumenBrandMuted,
+                ),
               ),
               GestureDetector(
                 onTap: () {
-                  setState(() =>
-                      _breadcrumb.removeRange(i + 1, _breadcrumb.length));
+                  setState(
+                    () => _breadcrumb.removeRange(i + 1, _breadcrumb.length),
+                  );
                   _load();
                 },
                 child: Text(
@@ -775,8 +690,7 @@ class _S3PrefixBrowserPageState extends State<_S3PrefixBrowserPage> {
             fontSize: 14,
           ),
         ),
-        trailing:
-            const Icon(Icons.chevron_right_rounded, color: _kMuted),
+        trailing: const Icon(Icons.chevron_right_rounded, color: _kMuted),
         onTap: () => _navigateInto(folder),
       ),
     );

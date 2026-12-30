@@ -5,6 +5,7 @@ import 'package:lumenpass_core/lumenpass_core.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../core/ui/lumen_brand_chrome.dart';
+import '../../../core/ui/lumen_text_field.dart';
 
 Future<String?> showTotpCaptureOverlay(BuildContext context) {
   return Navigator.of(context).push<String>(
@@ -263,41 +264,15 @@ class _TotpCaptureOverlayState extends State<_TotpCaptureOverlay> {
             ],
           ),
           const SizedBox(height: 14),
-          TextField(
+          LumenTextField(
             controller: _manualCtrl,
+            label: '2FA setup key',
+            hintText: 'Authenticator URL or Base32 key',
+            leadingIcon: Icons.key_rounded,
             onChanged: (_) => setState(() => _error = null),
             onSubmitted: (_) => _goToPreview(),
-            style: const TextStyle(
-              color: Color(0xFF1F2937),
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-            ),
-            decoration: InputDecoration(
-              hintText: 'otpauth://totp/... or TOTP secret (Base32)',
-              hintStyle: const TextStyle(
-                color: Color(0xFF98A2B3),
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 12,
-              ),
-              fillColor: const Color(0xFFF7F9FB),
-              filled: true,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFD8DEE8)),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFD8DEE8)),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFF4B6CFF)),
-              ),
-            ),
+            autocorrect: false,
+            enableSuggestions: false,
           ),
           if (_error != null) ...<Widget>[
             const SizedBox(height: 10),

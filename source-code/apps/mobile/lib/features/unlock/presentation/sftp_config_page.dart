@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/services/cloud_database_service.dart';
 import '../../../core/services/sftp_service.dart';
 import '../../../core/ui/lumen_brand_chrome.dart';
+import '../../../core/ui/lumen_text_field.dart';
 
 const _kInk = Color(0xFF0A3B48);
 const _kBg = Color(0xFFF4F9FA);
@@ -56,8 +57,9 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
     super.initState();
     final cfg = widget.initialConfig;
     _hostController = TextEditingController(text: cfg?.host ?? '');
-    _portController =
-        TextEditingController(text: cfg != null ? cfg.port.toString() : '22');
+    _portController = TextEditingController(
+      text: cfg != null ? cfg.port.toString() : '22',
+    );
     _usernameController = TextEditingController(text: cfg?.username ?? '');
     _passwordController = TextEditingController(text: cfg?.password ?? '');
     _passphraseController = TextEditingController();
@@ -92,8 +94,9 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
       password: _authMethod == SftpAuthMethod.password
           ? _passwordController.text
           : '',
-      keyFilePath:
-          _authMethod == SftpAuthMethod.publicKeyFile ? _keyFilePath : null,
+      keyFilePath: _authMethod == SftpAuthMethod.publicKeyFile
+          ? _keyFilePath
+          : null,
       transferMode: _transferMode,
       rootPath: _pathController.text.trim(),
     );
@@ -218,9 +221,9 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
       await CloudDatabaseService.instance.verifySftpWritable(config);
       await CloudDatabaseService.instance.connectSftp(config);
       if (!mounted) return;
-      Navigator.of(context).pop(
-        ref.read(cloudSftpAccountProvider) ?? config.accountLabel,
-      );
+      Navigator.of(
+        context,
+      ).pop(ref.read(cloudSftpAccountProvider) ?? config.accountLabel);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -256,36 +259,26 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
                     invalidatesConnection: true,
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      SizedBox(
-                        width: 110,
-                        child: _field(
-                          label: 'Port',
-                          controller: _portController,
-                          hint: '22',
-                          errorKey: 'port',
-                          icon: Icons.power_rounded,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: <TextInputFormatter>[
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          invalidatesConnection: true,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _field(
-                          label: 'Username',
-                          controller: _usernameController,
-                          hint: 'SFTP username',
-                          errorKey: 'username',
-                          icon: Icons.person_outline_rounded,
-                          invalidatesConnection: true,
-                        ),
-                      ),
+                  _field(
+                    label: 'Port',
+                    controller: _portController,
+                    hint: '22',
+                    errorKey: 'port',
+                    icon: Icons.power_rounded,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: <TextInputFormatter>[
+                      FilteringTextInputFormatter.digitsOnly,
                     ],
+                    invalidatesConnection: true,
+                  ),
+                  const SizedBox(height: 12),
+                  _field(
+                    label: 'Username',
+                    controller: _usernameController,
+                    hint: 'SFTP username',
+                    errorKey: 'username',
+                    icon: Icons.person_outline_rounded,
+                    invalidatesConnection: true,
                   ),
                 ],
               ),
@@ -481,12 +474,26 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
           ),
           if (isPassword) ...<Widget>[
             const SizedBox(height: 12),
-            TextField(
+            LumenTextField(
               controller: _passwordController,
+              label: 'Password',
+              leadingIcon: Icons.lock_outline_rounded,
+              hintText: 'Your SFTP password',
+              errorText: _fieldErrors['password'],
               obscureText: _obscurePassword,
               enableSuggestions: false,
               autocorrect: false,
-              style: const TextStyle(color: _kInk, fontSize: 14),
+              suffixIcon: IconButton(
+                icon: Icon(
+                  _obscurePassword
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  size: 20,
+                  color: _kMuted,
+                ),
+                onPressed: () =>
+                    setState(() => _obscurePassword = !_obscurePassword),
+              ),
               onChanged: (_) {
                 if (_fieldErrors.containsKey('password') ||
                     _connectionVerified) {
@@ -499,71 +506,31 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
                   });
                 }
               },
-              decoration: InputDecoration(
-                hintText: 'Your SFTP password',
-                hintStyle: TextStyle(color: _kMuted.withValues(alpha: 0.8)),
-                prefixIcon:
-                    Icon(Icons.lock_outline_rounded, size: 20, color: _kMuted),
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _obscurePassword
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                    size: 20,
-                    color: _kMuted,
-                  ),
-                  onPressed: () =>
-                      setState(() => _obscurePassword = !_obscurePassword),
-                ),
-                filled: true,
-                fillColor: _kFieldFill,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(
-                    color: _fieldErrors.containsKey('password')
-                        ? _kDanger
-                        : _kBorder,
-                  ),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(
-                    color: _fieldErrors.containsKey('password')
-                        ? _kDanger
-                        : _kBorder,
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(
-                    color:
-                        _fieldErrors.containsKey('password') ? _kDanger : _kInk,
-                    width: 1.5,
-                  ),
-                ),
-              ),
             ),
-            if (_fieldErrors.containsKey('password')) ...<Widget>[
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(_fieldErrors['password']!,
-                    style: const TextStyle(color: _kDanger, fontSize: 11)),
-              ),
-            ],
           ],
           if (isKey) ...<Widget>[
             const SizedBox(height: 12),
             _buildKeyFilePicker(),
             const SizedBox(height: 10),
-            TextField(
+            LumenTextField(
               controller: _passphraseController,
+              label: 'Passphrase',
+              leadingIcon: Icons.lock_open_rounded,
+              hintText: 'If the key is encrypted',
               obscureText: _obscurePassphrase,
               enableSuggestions: false,
               autocorrect: false,
-              style: const TextStyle(color: _kInk, fontSize: 14),
+              suffixIcon: IconButton(
+                icon: Icon(
+                  _obscurePassphrase
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  size: 20,
+                  color: _kMuted,
+                ),
+                onPressed: () =>
+                    setState(() => _obscurePassphrase = !_obscurePassphrase),
+              ),
               onChanged: (_) {
                 if (_connectionVerified) {
                   setState(() {
@@ -573,39 +540,6 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
                   });
                 }
               },
-              decoration: InputDecoration(
-                hintText: 'Passphrase (if the key is encrypted)',
-                hintStyle: TextStyle(color: _kMuted.withValues(alpha: 0.8)),
-                prefixIcon:
-                    Icon(Icons.lock_open_rounded, size: 20, color: _kMuted),
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _obscurePassphrase
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                    size: 20,
-                    color: _kMuted,
-                  ),
-                  onPressed: () =>
-                      setState(() => _obscurePassphrase = !_obscurePassphrase),
-                ),
-                filled: true,
-                fillColor: _kFieldFill,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: _kBorder),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: _kBorder),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: _kInk, width: 1.5),
-                ),
-              ),
             ),
           ],
         ],
@@ -692,9 +626,10 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
                     child: Text(
                       fileName,
                       style: const TextStyle(
-                          color: _kSuccess,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12),
+                        color: _kSuccess,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -805,86 +740,38 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
     required String hint,
     required String errorKey,
     required IconData icon,
-    bool obscure = false,
-    Widget? suffix,
     TextInputType? keyboardType,
     List<TextInputFormatter>? inputFormatters,
     bool enabled = true,
     bool readOnly = false,
     bool invalidatesConnection = false,
   }) {
-    final error = _fieldErrors[errorKey];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        if (label.isNotEmpty) ...<Widget>[
-          Text(label,
-              style: TextStyle(
-                  color: enabled ? _kInk : _kMuted,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13)),
-          const SizedBox(height: 6),
-        ],
-        TextField(
-          controller: controller,
-          enabled: enabled,
-          readOnly: readOnly,
-          obscureText: obscure,
-          enableSuggestions: false,
-          autocorrect: false,
-          keyboardType: keyboardType,
-          inputFormatters: inputFormatters,
-          style: const TextStyle(color: _kInk, fontSize: 14),
-          onChanged: (_) {
-            final resetVerification =
-                invalidatesConnection && _connectionVerified;
-            if (_fieldErrors.containsKey(errorKey) ||
-                _message != null ||
-                resetVerification) {
-              setState(() {
-                _fieldErrors = Map<String, String>.from(_fieldErrors)
-                  ..remove(errorKey);
-                _message = null;
-                _messageOk = false;
-                if (resetVerification) _connectionVerified = false;
-              });
-            }
-          },
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: TextStyle(color: _kMuted.withValues(alpha: 0.8)),
-            prefixIcon: Icon(icon, size: 20, color: _kMuted),
-            suffixIcon: suffix,
-            filled: true,
-            fillColor: enabled ? Colors.white : const Color(0xFFEFF1F4),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide:
-                  BorderSide(color: error != null ? _kDanger : _kBorder),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide:
-                  BorderSide(color: error != null ? _kDanger : _kBorder),
-            ),
-            disabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: _kBorder),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(
-                  color: error != null ? _kDanger : _kInk, width: 1.5),
-            ),
-          ),
-        ),
-        if (error != null) ...<Widget>[
-          const SizedBox(height: 4),
-          Text(error, style: const TextStyle(color: _kDanger, fontSize: 11)),
-        ],
-      ],
+    return LumenTextField(
+      controller: controller,
+      label: label,
+      leadingIcon: icon,
+      hintText: hint,
+      errorText: _fieldErrors[errorKey],
+      enabled: enabled,
+      readOnly: readOnly,
+      enableSuggestions: false,
+      autocorrect: false,
+      keyboardType: keyboardType,
+      inputFormatters: inputFormatters,
+      onChanged: (_) {
+        final resetVerification = invalidatesConnection && _connectionVerified;
+        if (_fieldErrors.containsKey(errorKey) ||
+            _message != null ||
+            resetVerification) {
+          setState(() {
+            _fieldErrors = Map<String, String>.from(_fieldErrors)
+              ..remove(errorKey);
+            _message = null;
+            _messageOk = false;
+            if (resetVerification) _connectionVerified = false;
+          });
+        }
+      },
     );
   }
 
@@ -893,11 +780,11 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Expanded(
               child: _field(
-                label: '',
+                label: 'Path',
                 controller: _pathController,
                 hint: _connectionVerified ? 'Choose a path with Browse' : '/',
                 errorKey: 'rootPath',
@@ -916,8 +803,9 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: _kInk,
                   disabledForegroundColor: _kMuted,
-                  backgroundColor:
-                      _connectionVerified ? _kSoftInk : _kFieldFill,
+                  backgroundColor: _connectionVerified
+                      ? _kSoftInk
+                      : _kFieldFill,
                   side: BorderSide(color: _kBorder),
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   shape: RoundedRectangleBorder(
@@ -935,8 +823,10 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
               const Icon(Icons.lock_outline_rounded, size: 13, color: _kMuted),
               const SizedBox(width: 6),
               Expanded(
-                child: Text('Test the connection to choose a path.',
-                    style: TextStyle(color: _kMuted, fontSize: 11)),
+                child: Text(
+                  'Test the connection to choose a path.',
+                  style: TextStyle(color: _kMuted, fontSize: 11),
+                ),
               ),
             ],
           ),
@@ -975,8 +865,10 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
             ),
           const SizedBox(width: 8),
           Expanded(
-            child:
-                Text(_message!, style: TextStyle(color: color, fontSize: 12)),
+            child: Text(
+              _message!,
+              style: TextStyle(color: color, fontSize: 12),
+            ),
           ),
         ],
       ),
@@ -986,8 +878,10 @@ class _SftpConfigPageState extends ConsumerState<SftpConfigPage> {
 
 /// Full-screen SFTP folder browser driven by an explicit, not-yet-saved config.
 class _SftpFolderBrowserPage extends StatefulWidget {
-  const _SftpFolderBrowserPage(
-      {required this.config, required this.initialPath});
+  const _SftpFolderBrowserPage({
+    required this.config,
+    required this.initialPath,
+  });
 
   final SftpConfig config;
   final String initialPath;
@@ -1051,10 +945,11 @@ class _SftpFolderBrowserPageState extends State<_SftpFolderBrowserPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('New Folder'),
-        content: TextField(
+        content: LumenTextField(
           controller: controller,
+          label: 'Folder name',
+          leadingIcon: Icons.folder_outlined,
           autofocus: true,
-          decoration: const InputDecoration(hintText: 'Folder name'),
           onSubmitted: (v) => Navigator.of(ctx).pop(v.trim()),
         ),
         actions: <Widget>[
@@ -1120,28 +1015,28 @@ class _SftpFolderBrowserPageState extends State<_SftpFolderBrowserPage> {
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
                   : _error != null
-                      ? _buildError()
-                      : folders.isEmpty
-                          ? Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(24),
-                                child: Text(
-                                  'No subfolders here.\n'
-                                  'Use "Select This Folder" to choose this level.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                      color: _kMuted,
-                                      fontSize: 13,
-                                      height: 1.4),
-                                ),
-                              ),
-                            )
-                          : ListView.builder(
-                              padding:
-                                  const EdgeInsets.fromLTRB(14, 12, 14, 14),
-                              itemCount: folders.length,
-                              itemBuilder: (_, i) => _folderTile(folders[i]),
-                            ),
+                  ? _buildError()
+                  : folders.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          'No subfolders here.\n'
+                          'Use "Select This Folder" to choose this level.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: _kMuted,
+                            fontSize: 13,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                      itemCount: folders.length,
+                      itemBuilder: (_, i) => _folderTile(folders[i]),
+                    ),
             ),
             _buildFooter(),
           ],
@@ -1176,12 +1071,17 @@ class _SftpFolderBrowserPageState extends State<_SftpFolderBrowserPage> {
             for (int i = 0; i < _breadcrumb.length; i++) ...<Widget>[
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 6),
-                child: Icon(Icons.chevron_right, size: 14, color: lumenBrandMuted),
+                child: Icon(
+                  Icons.chevron_right,
+                  size: 14,
+                  color: lumenBrandMuted,
+                ),
               ),
               GestureDetector(
                 onTap: () {
                   setState(
-                      () => _breadcrumb.removeRange(i + 1, _breadcrumb.length));
+                    () => _breadcrumb.removeRange(i + 1, _breadcrumb.length),
+                  );
                   _load();
                 },
                 child: Text(
@@ -1213,9 +1113,11 @@ class _SftpFolderBrowserPageState extends State<_SftpFolderBrowserPage> {
           children: <Widget>[
             const Icon(Icons.error_outline, color: _kDanger, size: 30),
             const SizedBox(height: 10),
-            Text(_error ?? 'Unknown error',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: _kDanger, fontSize: 13)),
+            Text(
+              _error ?? 'Unknown error',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: _kDanger, fontSize: 13),
+            ),
             const SizedBox(height: 14),
             OutlinedButton(onPressed: _load, child: const Text('Retry')),
           ],
@@ -1243,9 +1145,14 @@ class _SftpFolderBrowserPageState extends State<_SftpFolderBrowserPage> {
           alignment: Alignment.center,
           child: const Icon(Icons.folder_rounded, color: _kInk),
         ),
-        title: Text(folder.name,
-            style: const TextStyle(
-                color: _kInk, fontWeight: FontWeight.w700, fontSize: 14)),
+        title: Text(
+          folder.name,
+          style: const TextStyle(
+            color: _kInk,
+            fontWeight: FontWeight.w700,
+            fontSize: 14,
+          ),
+        ),
         trailing: const Icon(Icons.chevron_right_rounded, color: _kMuted),
         onTap: () => _navigateInto(folder),
       ),

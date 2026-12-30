@@ -4,146 +4,84 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
 
-/// Bridge to the native CXP (Credential Exchange Protocol) handler.
-///
-/// The native side (AppDelegate) intercepts `NSUserActivity` of type
-/// `ASCredentialExchangeActivityType`, calls `ASCredentialImportManager`,
-/// and pushes the JSON payload to Dart via this channel.
-///
-/// This bridge buffers payloads that arrive before a listener has
-/// subscribed (cold-launch race) and replays them on first subscription.
+/// Receives JSON credential transfers from the native iOS scene handoff.
 class CredentialExchangeBridge {
   CredentialExchangeBridge._();
 
-  static final CredentialExchangeBridge instance =
-      CredentialExchangeBridge._();
+  static final CredentialExchangeBridge instance = CredentialExchangeBridge._();
 
-  static const MethodChannel _channel =
-      MethodChannel('lumenpass/credential_exchange');
+  static const MethodChannel _channel = MethodChannel(
+    'lumenpass/credential_exchange',
+  );
 
-  // Use `sync: true` so a listener subscribing after `add()` still receives
-  // already-buffered events flushed via `_replayBuffered()`.
   final StreamController<String> _importController =
       StreamController<String>.broadcast();
-
-  /// Payloads received before the first listener subscribed.
-  /// Flushed once a listener attaches.
   final List<String> _pendingPayloads = <String>[];
   bool _hasListener = false;
-
-  /// Stream of raw JSON payloads from the native CXP handler.
-  /// Each emission is a JSON-encoded `ASExportedCredentialData`.
-  Stream<String> get onImport {
-    return _importController.stream;
-  }
-
+  bool _waitingForPending = false;
   bool _initialized = false;
 
-  /// Call once at app startup to register the method call handler
-  /// and check for any pending payload that arrived before Flutter was ready.
+  /// Each emission is a JSON-encoded `ASExportedCredentialData`.
+  Stream<String> get onImport => _importController.stream;
+
+  /// Registers the handler before signaling readiness to the iOS side.
   void initialize() {
     if (_initialized) return;
     _initialized = true;
 
     if (!Platform.isIOS) return;
 
+    _waitingForPending = true;
     _channel.setMethodCallHandler(_handleMethodCall);
+    unawaited(_readPending());
+  }
 
-    // Check for a payload that arrived before the channel was set up.
-    _channel.invokeMethod<String>('getPending').then((pending) {
-      if (pending != null && pending.isNotEmpty) {
-        developer.log(
-          'CXP: received pending payload (${pending.length} chars)',
-          name: 'credential_exchange',
+  Future<void> _readPending() async {
+    try {
+      final pending = await _channel.invokeListMethod<String>('getPending');
+      if (pending != null) {
+        // A new push may arrive while the startup reply is in flight.
+        _pendingPayloads.insertAll(
+          0,
+          pending.where((payload) => payload.isNotEmpty),
         );
-        _dispatch(pending);
       }
-    }).catchError((Object error) {
+    } catch (_) {
       developer.log(
-        'CXP: getPending failed: $error',
+        'CXP: could not read pending imports',
         name: 'credential_exchange',
       );
-    });
+    } finally {
+      _waitingForPending = false;
+      _flushBuffered();
+    }
   }
 
   /// Called by the controller once it has subscribed to [onImport].
-  /// Flushes any payloads that were buffered before subscription.
   void markListenerReady() {
-    // ignore: avoid_print
-    print(
-      '[CXP-Dart] markListenerReady called, '
-      'already=$_hasListener, pendingCount=${_pendingPayloads.length}',
-    );
-    if (_hasListener) return;
     _hasListener = true;
-    if (_pendingPayloads.isNotEmpty) {
-      developer.log(
-        'CXP: flushing ${_pendingPayloads.length} buffered payload(s) '
-        'to first listener',
-        name: 'credential_exchange',
-      );
-      final toFlush = List<String>.from(_pendingPayloads);
-      _pendingPayloads.clear();
-      for (final payload in toFlush) {
-        _importController.add(payload);
-      }
-    }
+    _flushBuffered();
   }
 
-  void _dispatch(String payload) {
-    // ignore: avoid_print
-    print(
-      '[CXP-Dart] _dispatch: hasListener=$_hasListener, '
-      'controllerHasListener=${_importController.hasListener}',
-    );
-    if (_hasListener && _importController.hasListener) {
+  void _flushBuffered() {
+    if (_waitingForPending || !_hasListener || !_importController.hasListener) {
+      return;
+    }
+    for (final payload in _pendingPayloads) {
       _importController.add(payload);
-    } else {
-      // Buffer until a listener attaches. Avoid unbounded growth.
-      if (_pendingPayloads.length >= 4) {
-        _pendingPayloads.removeAt(0);
-      }
-      _pendingPayloads.add(payload);
-      // ignore: avoid_print
-      print(
-        '[CXP-Dart] no listener yet, buffered payload '
-        '(buffer size: ${_pendingPayloads.length})',
-      );
-      developer.log(
-        'CXP: no listener yet, buffered payload '
-        '(buffer size: ${_pendingPayloads.length})',
-        name: 'credential_exchange',
-      );
     }
+    _pendingPayloads.clear();
   }
 
-  Future<dynamic> _handleMethodCall(MethodCall call) async {
-    // ignore: avoid_print
-    print('[CXP-Dart] _handleMethodCall: ${call.method}');
-    if (call.method == 'onImport') {
-      final payload = call.arguments as String?;
-      if (payload != null && payload.isNotEmpty) {
-        // ignore: avoid_print
-        print(
-          '[CXP-Dart] received import payload (${payload.length} chars)',
-        );
-        // ignore: avoid_print
-        print(
-          '[CXP-Dart] payload preview: '
-          '${payload.substring(0, payload.length < 1500 ? payload.length : 1500)}',
-        );
-        developer.log(
-          'CXP: received import payload (${payload.length} chars)',
-          name: 'credential_exchange',
-        );
-        _dispatch(payload);
-      }
-      return null;
+  Future<void> _handleMethodCall(MethodCall call) async {
+    if (call.method != 'onImport') {
+      throw PlatformException(code: 'NOT_IMPLEMENTED');
     }
-    throw PlatformException(
-      code: 'NOT_IMPLEMENTED',
-      message: 'Method ${call.method} not implemented',
-    );
+    final payload = call.arguments;
+    if (payload is String && payload.isNotEmpty) {
+      _pendingPayloads.add(payload);
+      _flushBuffered();
+    }
   }
 
   void dispose() {

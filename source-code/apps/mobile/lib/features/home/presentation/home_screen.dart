@@ -23,6 +23,7 @@ import '../../../core/services/release_api_client.dart';
 import '../../../core/ui/app_snack_bar.dart';
 import '../../../core/ui/app_svg_icons.dart';
 import '../../../core/ui/lumen_brand_chrome.dart';
+import '../../../core/ui/lumen_text_field.dart';
 import '../../../core/ui/lumenpass_wordmark.dart';
 
 import '../../unlock/application/database_registry.dart';
@@ -31,6 +32,7 @@ import '../../autofill/application/autofill_providers.dart';
 import '../../autofill/presentation/autofill_reminder_sheet.dart';
 import '../../settings/application/vault_security_provider.dart';
 import '../../startup/presentation/startup_router.dart';
+import '../../import/presentation/cxp_import_presentation.dart';
 import '../../unlock/application/vault_deletion.dart';
 import '../../unlock/presentation/delete_vault_dialog.dart';
 import '../../unlock/presentation/unlock_vault_screen.dart';
@@ -38,7 +40,6 @@ import '../../vault/application/vault_entries_providers.dart';
 import '../../vault/application/vault_items_list_providers.dart';
 import '../../vault/presentation/vault_create_item.dart';
 import '../../vault/presentation/vault_create_item_models.dart';
-import '../../vault/presentation/vault_create_item_shared.dart';
 import '../../vault/presentation/vault_entry_avatar.dart';
 import '../../vault/presentation/vault_entry_context_menu.dart';
 import '../../vault/presentation/vault_entry_list_tile.dart';
@@ -360,7 +361,11 @@ Future<void> _confirmLockVault(BuildContext context, WidgetRef ref) async {
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
             child: const Row(
               children: [
-                Icon(Icons.lock_outline_rounded, size: 18, color: lumenBrandInk),
+                Icon(
+                  Icons.lock_outline_rounded,
+                  size: 18,
+                  color: lumenBrandInk,
+                ),
                 SizedBox(width: 9),
                 Text(
                   'Lock vault?',
@@ -538,12 +543,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     unawaited(_checkForNewVersionSilently());
   }
 
-  /// Surfaces the "Turn On AutoFill" sheet right after the vault opens if
-  /// the provider isn't enabled yet. Delayed by a frame so the HomeScreen
-  /// has time to paint before the modal slides in — avoids flashing the
-  /// sheet on top of an empty scaffold.
+  /// Check after Home paints; the reminder also rechecks pending imports after
+  /// its asynchronous platform lookup so it cannot cover an import preview.
   void _promptAutoFillReminder() {
-    Future<void>.delayed(const Duration(milliseconds: 350), () {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       // ignore: discarded_futures
       maybeShowAutoFillReminder(context, ref);
@@ -736,7 +739,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final tab = ref.watch(mobileHomeTabProvider);
     final isDeleting = ref.watch(vaultItemsIsDeletingProvider);
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    return CxpUnlockedShell(
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: lumenBrandSystemOverlayStyle,
       child: Scaffold(
         backgroundColor: _homeBackground,
@@ -775,8 +779,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     MobileHomeTab.items => const VaultItemsTab(),
                     MobileHomeTab.totp => const _TotpTab(),
                     MobileHomeTab.profile => ProfileTab(
-                      headerContentTopPadding:
-                          _floatingHeaderContentTopPadding,
+                      headerContentTopPadding: _floatingHeaderContentTopPadding,
                       onDeleteVault: _deleteActiveVault,
                     ),
                   },
@@ -804,6 +807,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ],
         ),
       ),
+      ),
     );
   }
 }
@@ -812,10 +816,7 @@ enum _AddTotpStep { input, preview, target }
 
 enum _TotpSaveMode { existingItem, newItem }
 
-void showAddTotpOverlay(
-  BuildContext context, {
-  bool autoOpenScanner = false,
-}) {
+void showAddTotpOverlay(BuildContext context, {bool autoOpenScanner = false}) {
   Navigator.of(context).push(
     PageRouteBuilder<void>(
       opaque: false,
@@ -829,10 +830,7 @@ void showAddTotpOverlay(
 }
 
 class _AddTotpOverlay extends ConsumerStatefulWidget {
-  const _AddTotpOverlay({
-    required this.onClose,
-    this.autoOpenScanner = false,
-  });
+  const _AddTotpOverlay({required this.onClose, this.autoOpenScanner = false});
 
   final VoidCallback onClose;
   final bool autoOpenScanner;
@@ -1251,43 +1249,15 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
             ],
           ),
           const SizedBox(height: 14),
-          TextField(
+          LumenTextField(
             controller: _manualCtrl,
+            label: '2FA setup key',
+            hintText: 'Authenticator URL or Base32 key',
+            leadingIcon: Icons.key_rounded,
             onChanged: (_) => setState(() => _error = null),
             onSubmitted: (_) => _goToPreview(),
             autocorrect: false,
             enableSuggestions: false,
-            style: const TextStyle(
-              color: Color(0xFF1F2937),
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-            ),
-            decoration: InputDecoration(
-              hintText: 'otpauth://totp/... or TOTP secret (Base32)',
-              hintStyle: const TextStyle(
-                color: Color(0xFF98A2B3),
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 12,
-              ),
-              fillColor: const Color(0xFFF7F9FB),
-              filled: true,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFD8DEE8)),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFD8DEE8)),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFF4B6CFF)),
-              ),
-            ),
           ),
           if (_error != null) ...[
             const SizedBox(height: 10),
@@ -1801,27 +1771,24 @@ class _AddTotpOverlayState extends ConsumerState<_AddTotpOverlay> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    LoginFormField(
-                      label: 'title',
+                    LumenTextField(
+                      label: 'Title',
                       controller: _newTitleCtrl,
-                      icon: Icons.title_rounded,
-                      iconColor: const Color(0xFF0A3B48),
+                      leadingIcon: Icons.title_rounded,
                       hintText: 'Item title (required)',
                     ),
                     const SizedBox(height: 12),
-                    LoginFormField(
-                      label: 'email',
+                    LumenTextField(
+                      label: 'Email',
                       controller: _newEmailCtrl,
-                      icon: Icons.alternate_email_rounded,
-                      iconColor: const Color(0xFF5C7CFA),
+                      leadingIcon: Icons.alternate_email_rounded,
                       hintText: 'name@example.com (optional)',
                     ),
                     const SizedBox(height: 12),
-                    LoginFormField(
-                      label: 'website / url',
+                    LumenTextField(
+                      label: 'Website',
                       controller: _newWebsiteCtrl,
-                      icon: Icons.public_rounded,
-                      iconColor: const Color(0xFF635BDB),
+                      leadingIcon: Icons.public_rounded,
                       hintText: 'https://example.com (optional)',
                     ),
                   ],
@@ -3311,12 +3278,11 @@ class _AutoFillWarningBannerState extends ConsumerState<_AutoFillWarningBanner>
     if (_isOpening) return;
     setState(() => _isOpening = true);
     try {
-      final opened = await ref.read(autoFillBridgeProvider).openSystemSettings();
+      final opened = await ref
+          .read(autoFillBridgeProvider)
+          .openSystemSettings();
       if (!opened && mounted) {
-        AppSnackBar.error(
-          context,
-          'Unable to open system AutoFill settings.',
-        );
+        AppSnackBar.error(context, 'Unable to open system AutoFill settings.');
       }
     } finally {
       if (mounted) {
@@ -4190,8 +4156,9 @@ class _BottomNavBar extends ConsumerWidget {
                                                 MainAxisAlignment.center,
                                             children: [
                                               Opacity(
-                                                opacity:
-                                                    tab == item.$1 ? 1.0 : 0.72,
+                                                opacity: tab == item.$1
+                                                    ? 1.0
+                                                    : 0.72,
                                                 child: SvgPicture.asset(
                                                   tab == item.$1
                                                       ? item.$3

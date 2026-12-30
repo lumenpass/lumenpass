@@ -378,12 +378,10 @@ class _PasswordGeneratorSheetState extends State<_PasswordGeneratorSheet> {
             child: Transform.scale(
               scale: 0.76,
               alignment: Alignment.centerRight,
-              child: Switch.adaptive(
+              child: Switch(
                 value: value,
                 onChanged: onChanged,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                activeThumbColor: _ink,
-                activeTrackColor: const Color(0xFF8EB8C2),
               ),
             ),
           ),

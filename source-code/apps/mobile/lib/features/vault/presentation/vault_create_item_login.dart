@@ -519,15 +519,6 @@ class _AddLoginItemModalState extends ConsumerState<AddLoginItemModal> {
     );
 
     final modalTheme = Theme.of(context).copyWith(
-      inputDecorationTheme: const InputDecorationTheme(
-        filled: false,
-        fillColor: Colors.transparent,
-        border: InputBorder.none,
-        enabledBorder: InputBorder.none,
-        focusedBorder: InputBorder.none,
-        isDense: true,
-        contentPadding: EdgeInsets.zero,
-      ),
       textSelectionTheme: const TextSelectionThemeData(
         cursorColor: Color(0xFF2F6BFF),
         selectionColor: Color(0x1F2F6BFF),
@@ -571,7 +562,6 @@ class _AddLoginItemModalState extends ConsumerState<AddLoginItemModal> {
                 label: 'username',
                 controller: _usernameController,
                 icon: TablerIcons.user,
-                iconColor: const Color(0xFF5C7CFA),
                 hintText: 'name@example.com',
               ),
               const SizedBox(height: 12),
@@ -579,7 +569,6 @@ class _AddLoginItemModalState extends ConsumerState<AddLoginItemModal> {
                 label: 'password',
                 controller: _passwordController,
                 icon: TablerIcons.key,
-                iconColor: const Color(0xFFC08A1A),
                 hintText: 'Enter password',
                 obscureText: _obscurePassword,
                 trailing: InkWell(
@@ -589,9 +578,7 @@ class _AddLoginItemModalState extends ConsumerState<AddLoginItemModal> {
                   child: Padding(
                     padding: const EdgeInsets.all(2),
                     child: Icon(
-                      _obscurePassword
-                          ? TablerIcons.eye
-                          : TablerIcons.eye_off,
+                      _obscurePassword ? TablerIcons.eye : TablerIcons.eye_off,
                       size: 18,
                       color: const Color(0xFF64748B),
                     ),
@@ -603,7 +590,6 @@ class _AddLoginItemModalState extends ConsumerState<AddLoginItemModal> {
                 label: 'website',
                 controller: _websiteControllers.first,
                 icon: TablerIcons.world_www,
-                iconColor: const Color(0xFF635BDB),
                 hintText: 'https://example.com',
               ),
               for (var i = 1; i < _websiteControllers.length; i++) ...[
@@ -612,7 +598,6 @@ class _AddLoginItemModalState extends ConsumerState<AddLoginItemModal> {
                   label: 'website',
                   controller: _websiteControllers[i],
                   icon: TablerIcons.world_www,
-                  iconColor: const Color(0xFF635BDB),
                   hintText: 'https://example.com',
                   trailing: WebsiteRemoveButton(
                     onTap: () => _removeWebsiteField(i),
@@ -626,7 +611,6 @@ class _AddLoginItemModalState extends ConsumerState<AddLoginItemModal> {
                 maxLines: 4,
                 minLines: 4,
                 icon: TablerIcons.notes,
-                iconColor: const Color(0xFFB98A1B),
                 hintText: 'Add any notes about this item here.',
               ),
               const SizedBox(height: 12),
@@ -649,9 +633,8 @@ class _AddLoginItemModalState extends ConsumerState<AddLoginItemModal> {
               const SizedBox(height: 12),
               AddMoreFieldsButton(
                 expanded: _showAddMoreOptions,
-                onTap: () => setState(
-                  () => _showAddMoreOptions = !_showAddMoreOptions,
-                ),
+                onTap: () =>
+                    setState(() => _showAddMoreOptions = !_showAddMoreOptions),
               ),
               if (_showAddMoreOptions) ...[
                 const SizedBox(height: 8),
@@ -742,9 +725,7 @@ class _TotpEditRow extends StatelessWidget {
             width: 36,
             height: 36,
             decoration: BoxDecoration(
-              color: hasTotp
-                  ? kPrimaryButtonColor
-                  : const Color(0xFFEEF4F8),
+              color: hasTotp ? kPrimaryButtonColor : const Color(0xFFEEF4F8),
               borderRadius: BorderRadius.circular(10),
             ),
             alignment: Alignment.center,

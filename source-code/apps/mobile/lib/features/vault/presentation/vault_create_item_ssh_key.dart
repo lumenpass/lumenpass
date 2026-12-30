@@ -430,15 +430,6 @@ class _AddSshKeyItemModalState extends ConsumerState<AddSshKeyItemModal> {
     );
 
     final modalTheme = Theme.of(context).copyWith(
-      inputDecorationTheme: const InputDecorationTheme(
-        filled: false,
-        fillColor: Colors.transparent,
-        border: InputBorder.none,
-        enabledBorder: InputBorder.none,
-        focusedBorder: InputBorder.none,
-        isDense: true,
-        contentPadding: EdgeInsets.zero,
-      ),
       textSelectionTheme: const TextSelectionThemeData(
         cursorColor: Color(0xFF2F6BFF),
         selectionColor: Color(0x1F2F6BFF),
@@ -500,9 +491,8 @@ class _AddSshKeyItemModalState extends ConsumerState<AddSshKeyItemModal> {
               const SizedBox(height: 12),
               AddMoreFieldsButton(
                 expanded: _showAddMoreOptions,
-                onTap: () => setState(
-                  () => _showAddMoreOptions = !_showAddMoreOptions,
-                ),
+                onTap: () =>
+                    setState(() => _showAddMoreOptions = !_showAddMoreOptions),
               ),
               if (_showAddMoreOptions) ...[
                 const SizedBox(height: 8),
@@ -529,7 +519,6 @@ class _AddSshKeyItemModalState extends ConsumerState<AddSshKeyItemModal> {
                 maxLines: 4,
                 minLines: 4,
                 icon: TablerIcons.notes,
-                iconColor: const Color(0xFF6D63D6),
                 hintText: 'Add any notes about this item here.',
               ),
               const SizedBox(height: 14),

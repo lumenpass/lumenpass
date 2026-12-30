@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/ui/lumen_brand_chrome.dart';
+import '../../../core/repository/providers.dart';
 import '../application/credential_exchange_controller.dart';
 import '../domain/import_parsed_item.dart';
 
@@ -22,7 +23,11 @@ Future<void> showCxpImportSheet(BuildContext context) {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
-    builder: (context) => const _CxpImportSheetContent(),
+    // Explicit actions own cancellation. System back must not remove a live
+    // preview and leave it eligible for automatic presentation again. Internal
+    // lock-triggered Navigator.pop still closes the sheet without dismissing it.
+    builder: (context) =>
+        const PopScope<void>(canPop: false, child: _CxpImportSheetContent()),
   );
 }
 
@@ -32,7 +37,18 @@ class _CxpImportSheetContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(cxpImportControllerProvider);
+    ref.watch(activeDatabaseProvider);
     final mq = MediaQuery.of(context);
+    // A session may lock while a preview is on screen. Never render retained
+    // item details without an open vault, even during the route exit frame.
+    if (!ref.read(kdbxRepositoryProvider).hasOpenDatabase) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.of(context).pop();
+        }
+      });
+      return const SizedBox.shrink();
+    }
 
     // The preview view needs near-full-screen height so users can actually
     // scan dozens of items; the status views (executing/completed/failed)
@@ -42,10 +58,7 @@ class _CxpImportSheetContent extends ConsumerWidget {
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
-      child: SafeArea(
-        top: false,
-        child: _buildContent(context, ref, state),
-      ),
+      child: SafeArea(top: false, child: _buildContent(context, ref, state)),
     );
   }
 
@@ -57,7 +70,9 @@ class _CxpImportSheetContent extends ConsumerWidget {
     switch (state.status) {
       case CxpImportStatus.idle:
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+          if (context.mounted && ModalRoute.of(context)?.isCurrent == true) {
+            Navigator.of(context).pop();
+          }
         });
         return const SizedBox.shrink();
 
@@ -91,11 +106,7 @@ class _CompactView extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        children: [
-          _DragHandle(),
-          const SizedBox(height: 20),
-          child,
-        ],
+        children: [_DragHandle(), const SizedBox(height: 20), child],
       ),
     );
   }
@@ -450,10 +461,7 @@ class _SelectionCheck extends StatelessWidget {
       decoration: BoxDecoration(
         color: selected ? _kAccent : Colors.transparent,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: selected ? _kAccent : _kFaint,
-          width: 1.5,
-        ),
+        border: Border.all(color: selected ? _kAccent : _kFaint, width: 1.5),
       ),
       child: selected
           ? const Icon(Icons.check_rounded, color: Colors.white, size: 16)
@@ -561,11 +569,7 @@ class _LockedView extends ConsumerWidget {
           'Please unlock your vault first, then come back here '
           'to continue the import.',
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 14.5,
-            color: _kMuted,
-            height: 1.45,
-          ),
+          style: const TextStyle(fontSize: 14.5, color: _kMuted, height: 1.45),
         ),
         const SizedBox(height: 28),
         LumenGlassButton.primary(

@@ -16,6 +16,7 @@ import '../../../core/services/cloud_vault_cache.dart';
 
 import '../../../core/ui/app_snack_bar.dart';
 import '../../../core/ui/lumen_brand_chrome.dart';
+import '../../../core/ui/lumen_text_field.dart';
 import '../application/database_registry.dart';
 import 'cloud_browser_page.dart';
 import 'webdav_config_page.dart';
@@ -35,16 +36,8 @@ const _kBg = Color(0xFFF4F9FA);
 const _kCardRadius = 12.0;
 const _kCardHeaderBg = Color(0xFFF1F5F8);
 const _kCardShadows = <BoxShadow>[
-  BoxShadow(
-    color: Color(0x100A3B48),
-    blurRadius: 14,
-    offset: Offset(0, 4),
-  ),
-  BoxShadow(
-    color: Color(0x08000000),
-    blurRadius: 4,
-    offset: Offset(0, 1),
-  ),
+  BoxShadow(color: Color(0x100A3B48), blurRadius: 14, offset: Offset(0, 4)),
+  BoxShadow(color: Color(0x08000000), blurRadius: 4, offset: Offset(0, 1)),
 ];
 
 // ── Add Vault Sheet (entry point) ─────────────────────────────────────────────
@@ -90,7 +83,9 @@ class _AddVaultSheetState extends ConsumerState<AddVaultSheet> {
             decoration: const BoxDecoration(
               gradient: lumenCardHeaderGradient,
               borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-              border: Border(bottom: BorderSide(color: Color(0xFFE0E0E0), width: 0.9)),
+              border: Border(
+                bottom: BorderSide(color: Color(0xFFE0E0E0), width: 0.9),
+              ),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -620,25 +615,6 @@ class _CreateDatabasePageState extends ConsumerState<CreateDatabasePage> {
     setState(() => _error = null);
   }
 
-  Future<void> _pickStorageDirectory() async {
-    final selectedDirectory = await FilePicker.platform.getDirectoryPath(
-      dialogTitle: 'Choose where to store your database',
-    );
-    if (!mounted || selectedDirectory == null || selectedDirectory.isEmpty) {
-      return;
-    }
-
-    final writableDirectory = await _localWritableDirectoryPath();
-    if (!mounted) return;
-    setState(() {
-      _storageDirectoryPath = writableDirectory;
-      _error = selectedDirectory == writableDirectory
-          ? null
-          : 'On iOS, new local databases must be created in the app documents folder. '
-                'Use Open Local File to add an existing vault from Files.';
-    });
-  }
-
   Future<String> _localWritableDirectoryPath() async {
     final dir = await getApplicationDocumentsDirectory();
     return dir.path;
@@ -756,22 +732,20 @@ class _CreateDatabasePageState extends ConsumerState<CreateDatabasePage> {
     final hasKeyFile = _keyFilePath != null && _keyFilePath!.trim().isNotEmpty;
 
     if (name.isEmpty) {
-      issues.add('Enter a database name.');
+      issues.add('Enter a vault name.');
     }
 
     // Cloud vaults use the folder chosen in the previous step, so there is no
     // local storage directory to validate.
     if (!_isCloud && storageDirectoryPath.isEmpty) {
-      issues.add('Choose a storage location.');
+      issues.add(
+        'Device storage is unavailable. Choose a different storage location.',
+      );
     }
 
     if (_acceptEmpty) {
       if (!_useKeyFile) {
-        issues.add(
-          _showAdvanced
-              ? 'Turn on Use a Key File when Accept Empty Password is enabled.'
-              : 'Turn on Show Advanced, then enable Use a Key File when Accept Empty Password is enabled.',
-        );
+        issues.add('A key file is required when you don’t use a password.');
       }
     } else {
       if (password.isEmpty) {
@@ -782,80 +756,40 @@ class _CreateDatabasePageState extends ConsumerState<CreateDatabasePage> {
         issues.add('Confirm the master password.');
       }
 
-      if (password.isNotEmpty && confirm.isNotEmpty && password != confirm) {
-        issues.add('Master password and confirmation must match.');
+      if (_passwordsMismatch) {
+        issues.add(_passwordMismatchMessage);
       }
     }
 
     if (_useKeyFile && !hasKeyFile) {
-      issues.add('Select an existing key file or create a new one.');
+      issues.add('Select or create a key file.');
     }
 
     return issues;
   }
 
-  bool get _canSubmit => !_isCreating && _validationIssues.isEmpty;
+  static const _passwordMismatchMessage = 'Passwords don’t match.';
 
-  Future<void> _showSubmitHelp() async {
-    final issues = _validationIssues;
-    final title = issues.isEmpty
-        ? 'Ready to Create'
-        : 'Why Create Database Is Disabled';
-    final intro = issues.isEmpty
-        ? 'The form is fully validated and ready to submit.'
-        : 'Complete the items below to enable Create Database:';
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(title),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(intro, style: const TextStyle(fontSize: 14, color: _kInk)),
-              const SizedBox(height: 12),
-              if (issues.isEmpty)
-                const _ValidationHintRow(
-                  icon: Icons.check_circle_rounded,
-                  iconColor: Color(0xFF16A34A),
-                  message:
-                      'Database name, password rules, storage location, and key file requirements are all satisfied.',
-                )
-              else
-                for (final issue in issues)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: _ValidationHintRow(
-                      icon: Icons.remove_circle_outline_rounded,
-                      iconColor: const Color(0xFFD97706),
-                      message: issue,
-                    ),
-                  ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
-  }
+  bool get _passwordsMismatch =>
+      !_acceptEmpty &&
+      _passwordCtrl.text.isNotEmpty &&
+      _confirmCtrl.text.isNotEmpty &&
+      _passwordCtrl.text != _confirmCtrl.text;
 
   @override
   Widget build(BuildContext context) {
-    final canSubmit = _canSubmit;
+    final issues = _validationIssues;
+    final canSubmit = !_isCreating && issues.isEmpty;
+    final firstIssue = issues.isEmpty ? null : issues.first;
 
     return Scaffold(
       backgroundColor: _kBg,
       appBar: LumenBrandAppBar(
-        title: _isCloud ? 'Create Cloud Database' : 'Create New Database',
+        title: 'Create Vault',
         showClose: true,
-        onLeadingPressed: _isCreating ? null : () => Navigator.of(context).pop(),
+        onLeadingPressed: _isCreating
+            ? null
+            : () => Navigator.of(context).pop(),
       ),
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -872,26 +806,42 @@ class _CreateDatabasePageState extends ConsumerState<CreateDatabasePage> {
                 ),
                 const SizedBox(height: 16),
               ],
-              _SectionLabel(label: 'Database Name'),
-              const SizedBox(height: 8),
-              _TextField(
-                controller: _nameCtrl,
-                hint: 'e.g. Personal, Work',
-                enabled: !_isCreating,
-                textInputAction: TextInputAction.next,
-                onChanged: (_) => _onFormChanged(),
+              const Text(
+                'Name your vault, choose how to unlock it, and decide where to save it.',
+                style: TextStyle(color: _kInk, fontSize: 15, height: 1.4),
               ),
               const SizedBox(height: 20),
+              LumenTextField(
+                controller: _nameCtrl,
+                label: 'Vault name',
+                hintText: 'e.g. Personal or Work',
+                leadingIcon: Icons.edit_outlined,
+                enabled: !_isCreating,
+                textInputAction: TextInputAction.next,
+              ),
+              const SizedBox(height: 20),
+              const _SectionLabel(label: 'Protect your vault'),
+              const SizedBox(height: 5),
+              Text(
+                _acceptEmpty
+                    ? 'You’ll need your key file every time you unlock this vault.'
+                    : 'Choose a password you’ll remember. LumenPass can’t reset it.',
+                style: const TextStyle(color: _kInk, fontSize: 13, height: 1.4),
+              ),
               if (!_acceptEmpty) ...[
-                _SectionLabel(label: 'Master Password'),
-                const SizedBox(height: 8),
-                _TextField(
+                const SizedBox(height: 10),
+                LumenTextField(
                   controller: _passwordCtrl,
-                  hint: 'Enter master password',
-                  obscure: _obscurePw,
+                  label: 'Master password',
+                  hintText: 'Enter your password',
+                  leadingIcon: Icons.lock_outline_rounded,
+                  obscureText: _obscurePw,
+                  autocorrect: false,
+                  enableSuggestions: false,
                   enabled: !_isCreating,
                   textInputAction: TextInputAction.next,
-                  suffix: IconButton(
+                  suffixIcon: IconButton(
+                    tooltip: _obscurePw ? 'Show password' : 'Hide password',
                     icon: Icon(
                       _obscurePw
                           ? Icons.visibility_outlined
@@ -899,19 +849,30 @@ class _CreateDatabasePageState extends ConsumerState<CreateDatabasePage> {
                       size: 18,
                       color: _kMuted,
                     ),
-                    onPressed: () => setState(() => _obscurePw = !_obscurePw),
+                    onPressed: _isCreating
+                        ? null
+                        : () => setState(() => _obscurePw = !_obscurePw),
                   ),
-                  onChanged: (_) => _onFormChanged(),
                 ),
                 const SizedBox(height: 12),
-                _TextField(
+                LumenTextField(
                   controller: _confirmCtrl,
-                  hint: 'Confirm master password',
-                  obscure: _obscureConfirm,
+                  label: 'Confirm password',
+                  hintText: 'Enter the same password again',
+                  leadingIcon: Icons.verified_user_outlined,
+                  errorText: _passwordsMismatch
+                      ? _passwordMismatchMessage
+                      : null,
+                  obscureText: _obscureConfirm,
+                  autocorrect: false,
+                  enableSuggestions: false,
                   enabled: !_isCreating,
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) => FocusScope.of(context).unfocus(),
-                  suffix: IconButton(
+                  suffixIcon: IconButton(
+                    tooltip: _obscureConfirm
+                        ? 'Show password confirmation'
+                        : 'Hide password confirmation',
                     icon: Icon(
                       _obscureConfirm
                           ? Icons.visibility_outlined
@@ -919,92 +880,68 @@ class _CreateDatabasePageState extends ConsumerState<CreateDatabasePage> {
                       size: 18,
                       color: _kMuted,
                     ),
-                    onPressed: () =>
-                        setState(() => _obscureConfirm = !_obscureConfirm),
+                    onPressed: _isCreating
+                        ? null
+                        : () => setState(
+                            () => _obscureConfirm = !_obscureConfirm,
+                          ),
                   ),
-                  onChanged: (_) => _onFormChanged(),
                 ),
-                const SizedBox(height: 20),
               ],
-              Row(
-                children: [
-                  const _SectionLabel(label: 'Storage Location'),
-                  const Spacer(),
-                  TextButton.icon(
-                    onPressed: _isCreating ? null : _showStorageProviderPicker,
-                    style: TextButton.styleFrom(
-                      foregroundColor: _kInk,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    icon: const Icon(Icons.swap_horiz_rounded, size: 15),
-                    label: Text(
-                      _isCloud ? 'Change storage' : 'Use cloud storage',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              const SizedBox(height: 20),
+              const _SectionLabel(label: 'Storage location'),
               const SizedBox(height: 8),
-              if (_isCloud)
-                _CloudDestinationTile(
-                  target: _cloudTarget!,
+              _VaultStorageTile(
+                target: _cloudTarget,
+                onTap: _isCreating ? null : _showStorageProviderPicker,
+              ),
+              const SizedBox(height: 12),
+              Semantics(
+                expanded: _showAdvanced,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.tune_rounded, color: _kInk),
+                  title: const _SectionLabel(label: 'Advanced options'),
+                  subtitle: const Text(
+                    'Key file and KeePass format',
+                    style: TextStyle(color: _kInk, fontSize: 12),
+                  ),
+                  trailing: Icon(
+                    _showAdvanced ? Icons.expand_less : Icons.expand_more,
+                    color: _kInk,
+                  ),
                   onTap: _isCreating
                       ? null
-                      : () => _selectCloudDestination(_cloudTarget!.kind),
-                )
-              else
-                _StorageDirectoryPicker(
-                  path: _storageDirectoryPath,
-                  enabled: !_isCreating,
-                  onTap: _pickStorageDirectory,
-                ),
-              const SizedBox(height: 12),
-              SwitchListTile.adaptive(
-                value: _acceptEmpty,
-                onChanged: _isCreating
-                    ? null
-                    : (value) => setState(() {
-                        _acceptEmpty = value;
-                        _error = null;
-                        if (value) {
-                          _passwordCtrl.clear();
-                          _confirmCtrl.clear();
-                        }
-                      }),
-                activeThumbColor: _kInk,
-                contentPadding: EdgeInsets.zero,
-                title: const Text(
-                  'Accept Empty Password',
-                  style: TextStyle(fontSize: 16, color: _kInk),
-                ),
-              ),
-              SwitchListTile.adaptive(
-                value: _showAdvanced,
-                onChanged: _isCreating
-                    ? null
-                    : (value) => setState(() {
-                        _showAdvanced = value;
-                        _error = null;
-                      }),
-                activeThumbColor: _kInk,
-                contentPadding: EdgeInsets.zero,
-                title: const Text(
-                  'Show Advanced',
-                  style: TextStyle(fontSize: 16, color: _kInk),
+                      : () => setState(() => _showAdvanced = !_showAdvanced),
                 ),
               ),
               if (_showAdvanced) ...[
-                SwitchListTile.adaptive(
-                  value: _useKeyFile,
+                SwitchListTile(
+                  value: _acceptEmpty,
                   onChanged: _isCreating
+                      ? null
+                      : (value) {
+                          FocusScope.of(context).unfocus();
+                          if (value) {
+                            _passwordCtrl.clear();
+                            _confirmCtrl.clear();
+                          }
+                          setState(() {
+                            _acceptEmpty = value;
+                            if (value) _useKeyFile = true;
+                            _error = null;
+                          });
+                        },
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Use no password',
+                    style: TextStyle(fontSize: 15, color: _kInk),
+                  ),
+                  subtitle: const Text('Requires a key file to unlock.'),
+                ),
+                SwitchListTile(
+                  value: _useKeyFile,
+                  onChanged: _isCreating || _acceptEmpty
                       ? null
                       : (value) => setState(() {
                           _useKeyFile = value;
@@ -1013,31 +950,30 @@ class _CreateDatabasePageState extends ConsumerState<CreateDatabasePage> {
                             _keyFilePath = null;
                           }
                         }),
-                  activeThumbColor: _kInk,
                   contentPadding: EdgeInsets.zero,
                   title: const Text(
-                    'Use a Key File',
-                    style: TextStyle(fontSize: 16, color: _kInk),
+                    'Use a key file',
+                    style: TextStyle(fontSize: 15, color: _kInk),
                   ),
+                  subtitle: _acceptEmpty
+                      ? const Text('Required when no password is used.')
+                      : null,
                 ),
                 if (_useKeyFile) ...[
                   const SizedBox(height: 8),
-                  Row(
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
                     children: [
-                      Expanded(
-                        child: _ActionButton(
-                          onPressed: _isCreating ? null : _pickKeyFile,
-                          label: 'Select Key File',
-                          icon: Icons.folder_open_rounded,
-                        ),
+                      OutlinedButton.icon(
+                        onPressed: _isCreating ? null : _pickKeyFile,
+                        label: const Text('Select key file'),
+                        icon: const Icon(Icons.folder_open_rounded, size: 18),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _ActionButton(
-                          onPressed: _isCreating ? null : _createKeyFile,
-                          label: 'Create Key File',
-                          icon: Icons.add_rounded,
-                        ),
+                      OutlinedButton.icon(
+                        onPressed: _isCreating ? null : _createKeyFile,
+                        label: const Text('Create key file'),
+                        icon: const Icon(Icons.add_rounded, size: 18),
                       ),
                     ],
                   ),
@@ -1135,39 +1071,25 @@ class _CreateDatabasePageState extends ConsumerState<CreateDatabasePage> {
                 ),
               ],
               const SizedBox(height: 20),
+              if (firstIssue != null &&
+                  firstIssue != _passwordMismatchMessage) ...[
+                Semantics(
+                  liveRegion: true,
+                  child: _ValidationHintRow(
+                    icon: Icons.info_outline_rounded,
+                    iconColor: _kInk,
+                    message: firstIssue,
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
               LumenGlassButton.primary(
-                label: 'Create Database',
+                label: 'Create Vault',
                 expanded: true,
                 height: 48,
                 borderRadius: 12,
                 isLoading: _isCreating,
                 onPressed: canSubmit ? _create : null,
-              ),
-              const SizedBox(height: 8),
-              Center(
-                child: TextButton.icon(
-                  onPressed: _showSubmitHelp,
-                  icon: const Icon(
-                    Icons.help_outline_rounded,
-                    size: 16,
-                    color: _kMuted,
-                  ),
-                  label: const Text(
-                    "Why I can't submit?",
-                    style: TextStyle(
-                      color: _kMuted,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  style: TextButton.styleFrom(
-                    foregroundColor: _kMuted,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                  ),
-                ),
               ),
             ],
           ),
@@ -1810,10 +1732,7 @@ class _CloudBrowserPageState extends ConsumerState<_CloudBrowserPage> {
                 ),
               ),
               const SizedBox(height: 16),
-              LumenGlassButton.primary(
-                label: 'Retry',
-                onPressed: _loadEntries,
-              ),
+              LumenGlassButton.primary(label: 'Retry', onPressed: _loadEntries),
             ],
           ),
         ),
@@ -2373,21 +2292,13 @@ class _PrimaryActionCard extends StatelessWidget {
         ? const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFFFFFFFF),
-              Color(0xFFFCFCFC),
-              Color(0xFFF1F1F1),
-            ],
+            colors: [Color(0xFFFFFFFF), Color(0xFFFCFCFC), Color(0xFFF1F1F1)],
             stops: [0.0, 0.52, 1.0],
           )
         : const LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFFF6F6F6),
-              Color(0xFFEFEFEF),
-              Color(0xFFE4E4E4),
-            ],
+            colors: [Color(0xFFF6F6F6), Color(0xFFEFEFEF), Color(0xFFE4E4E4)],
             stops: [0.0, 0.52, 1.0],
           );
     return DecoratedBox(
@@ -2447,11 +2358,7 @@ class _PrimaryActionCard extends StatelessWidget {
                       alignment: Alignment.center,
                       child: iconAsset != null
                           ? Image.asset(iconAsset!, width: 20, height: 20)
-                          : Icon(
-                              icon,
-                              size: 20,
-                              color: _kInk,
-                            ),
+                          : Icon(icon, size: 20, color: _kInk),
                     ),
                     const Spacer(),
                     const Icon(
@@ -2649,62 +2556,6 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-class _TextField extends StatelessWidget {
-  const _TextField({
-    required this.controller,
-    required this.hint,
-    this.obscure = false,
-    this.enabled = true,
-    this.suffix,
-    this.onChanged,
-    this.textInputAction,
-    this.onSubmitted,
-  });
-
-  final TextEditingController controller;
-  final String hint;
-  final bool obscure;
-  final bool enabled;
-  final Widget? suffix;
-  final ValueChanged<String>? onChanged;
-  final TextInputAction? textInputAction;
-  final ValueChanged<String>? onSubmitted;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _kBorder),
-      ),
-      child: TextField(
-        controller: controller,
-        obscureText: obscure,
-        enabled: enabled,
-        onChanged: onChanged,
-        textInputAction: textInputAction,
-        onSubmitted: onSubmitted,
-        style: const TextStyle(
-          color: _kInk,
-          fontSize: 15,
-          fontWeight: FontWeight.w500,
-        ),
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: const TextStyle(color: _kMuted, fontSize: 14),
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 14,
-          ),
-          border: InputBorder.none,
-          suffixIcon: suffix,
-        ),
-      ),
-    );
-  }
-}
-
 class _StorageTargetPickerSheet extends StatelessWidget {
   const _StorageTargetPickerSheet();
 
@@ -2731,7 +2582,9 @@ class _StorageTargetPickerSheet extends StatelessWidget {
             decoration: const BoxDecoration(
               gradient: lumenCardHeaderGradient,
               borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-              border: Border(bottom: BorderSide(color: Color(0xFFE0E0E0), width: 0.9)),
+              border: Border(
+                bottom: BorderSide(color: Color(0xFFE0E0E0), width: 0.9),
+              ),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -2935,13 +2788,14 @@ class _StorageTargetPickerSheet extends StatelessWidget {
   }
 }
 
-class _CloudDestinationTile extends StatelessWidget {
-  const _CloudDestinationTile({required this.target, this.onTap});
+class _VaultStorageTile extends StatelessWidget {
+  const _VaultStorageTile({required this.target, this.onTap});
 
-  final CloudCreateTarget target;
+  final CloudCreateTarget? target;
   final VoidCallback? onTap;
 
-  (String asset, String label) get _info => switch (target.kind) {
+  (String? asset, String label) get _info => switch (target?.kind) {
+    null => (null, 'On this device'),
     CloudKind.googleDrive => ('assets/images/google-drive.png', 'Google Drive'),
     CloudKind.dropbox => ('assets/images/dropbox.png', 'Dropbox'),
     CloudKind.oneDrive => ('assets/images/onedrive.png', 'OneDrive'),
@@ -2953,7 +2807,10 @@ class _CloudDestinationTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (asset, label) = _info;
-    final folder = target.folderName.isEmpty ? '/ (root)' : target.folderName;
+    final folder = target?.folderName;
+    final detail = folder == null
+        ? 'Saved in LumenPass on this device'
+        : (folder.isEmpty || folder == '/' ? 'Root folder' : folder);
 
     return Material(
       color: Colors.white,
@@ -2977,7 +2834,17 @@ class _CloudDestinationTile extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 padding: const EdgeInsets.all(7),
-                child: Image.asset(asset, fit: BoxFit.contain),
+                child: asset == null
+                    ? const Icon(
+                        Icons.phone_android_rounded,
+                        color: _kInk,
+                        size: 21,
+                      )
+                    : Image.asset(
+                        asset,
+                        fit: BoxFit.contain,
+                        excludeFromSemantics: true,
+                      ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -2995,7 +2862,7 @@ class _CloudDestinationTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Folder: $folder',
+                      detail,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -3009,115 +2876,11 @@ class _CloudDestinationTile extends StatelessWidget {
               ),
               if (onTap != null) ...[
                 const SizedBox(width: 8),
-                const Icon(Icons.chevron_right_rounded, color: _kMuted),
+                const Text(
+                  'Change',
+                  style: TextStyle(color: _kInk, fontWeight: FontWeight.w700),
+                ),
               ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _StorageDirectoryPicker extends StatelessWidget {
-  const _StorageDirectoryPicker({
-    required this.path,
-    required this.enabled,
-    required this.onTap,
-  });
-
-  final String? path;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasPath = path != null && path!.isNotEmpty;
-
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: enabled ? onTap : null,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: _kBorder),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.folder_open_rounded, size: 18, color: _kMuted),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  hasPath ? path! : 'Choose destination folder',
-                  maxLines: hasPath ? 4 : 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: hasPath ? _kInk : _kMuted,
-                    fontSize: hasPath ? 12 : 14,
-                    fontWeight: FontWeight.w500,
-                    height: hasPath ? 1.25 : null,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Icon(Icons.chevron_right_rounded, color: _kMuted),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
-    required this.onPressed,
-    required this.label,
-    this.icon,
-  });
-
-  final VoidCallback? onPressed;
-  final String label;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: _kBorder),
-          ),
-          alignment: Alignment.center,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                Icon(
-                  icon,
-                  size: 18,
-                  color: onPressed == null ? _kMuted : _kInk,
-                ),
-                const SizedBox(width: 8),
-              ],
-              Text(
-                label,
-                style: TextStyle(
-                  color: onPressed == null ? _kMuted : _kInk,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
             ],
           ),
         ),

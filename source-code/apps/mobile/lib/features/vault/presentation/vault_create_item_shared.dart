@@ -6,6 +6,7 @@ import 'package:flutter_tabler_icons/flutter_tabler_icons.dart';
 import 'package:lumenpass_core/lumenpass_core.dart';
 
 import '../../../core/ui/lumen_brand_chrome.dart';
+import '../../../core/ui/lumen_text_field.dart';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -106,6 +107,7 @@ class CreditCardFieldDraft {
     this.isSecret = false,
     this.showsCalendarPicker = false,
     this.isLabelEditable = false,
+    this.isPin = false,
     this.keyboardType,
     this.trailingIcon,
   }) : labelController = TextEditingController(text: label),
@@ -118,6 +120,7 @@ class CreditCardFieldDraft {
   final bool isSecret;
   final bool showsCalendarPicker;
   final bool isLabelEditable;
+  final bool isPin;
   final TextInputType? keyboardType;
   final IconData? trailingIcon;
 
@@ -448,8 +451,12 @@ class _TagEditorState extends State<TagEditor> {
                       color: Color(0xFF98A2B3),
                       fontWeight: FontWeight.w400,
                     ),
+                    filled: false,
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
                     isCollapsed: true,
+                    isDense: true,
                     contentPadding: EdgeInsets.zero,
                   ),
                 ),
@@ -599,7 +606,7 @@ class LoginFormField extends StatelessWidget {
     required this.label,
     required this.controller,
     required this.icon,
-    required this.iconColor,
+    Color? iconColor,
     required this.hintText,
     this.maxLines = 1,
     this.minLines,
@@ -610,7 +617,6 @@ class LoginFormField extends StatelessWidget {
   final String label;
   final TextEditingController controller;
   final IconData icon;
-  final Color iconColor;
   final String hintText;
   final int maxLines;
   final int? minLines;
@@ -619,69 +625,17 @@ class LoginFormField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: 14, color: iconColor),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: itemText(
-                12,
-                const Color(0xFF475569),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Container(
-          constraints: maxLines > 1
-              ? const BoxConstraints(minHeight: 108)
-              : const BoxConstraints(minHeight: 46),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFE3E8EF)),
-          ),
-          child: Row(
-            crossAxisAlignment: maxLines > 1
-                ? CrossAxisAlignment.start
-                : CrossAxisAlignment.center,
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: controller,
-                  minLines: minLines,
-                  maxLines: maxLines,
-                  obscureText: obscureText && maxLines == 1,
-                  obscuringCharacter: '•',
-                  style: itemText(
-                    14,
-                    const Color(0xFF111827),
-                    fontWeight: FontWeight.w500,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: hintText,
-                    hintStyle: itemText(
-                      14,
-                      const Color(0xFF98A2B3),
-                      fontWeight: FontWeight.w400,
-                    ),
-                    border: InputBorder.none,
-                    isCollapsed: true,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-              ),
-              if (trailing != null) ...[const SizedBox(width: 10), trailing!],
-            ],
-          ),
-        ),
-      ],
+    return LumenTextField(
+      controller: controller,
+      label: label,
+      leadingIcon: icon,
+      hintText: hintText,
+      minLines: minLines,
+      maxLines: maxLines,
+      obscureText: obscureText && maxLines == 1,
+      suffixIcon: trailing == null
+          ? null
+          : Center(widthFactor: 1, child: trailing),
     );
   }
 }
@@ -865,105 +819,60 @@ class _CustomAttributeCardState extends State<CustomAttributeCard> {
   @override
   Widget build(BuildContext context) {
     final isSecretField = _isSecretField;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE3E8EF)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Padding(
-            padding: EdgeInsets.only(top: 10),
-            child: Icon(
-              TablerIcons.grip_vertical,
-              size: 16,
-              color: Color(0xFF98A2B3),
-            ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(top: 16),
+          child: Icon(
+            TablerIcons.grip_vertical,
+            size: 16,
+            color: Color(0xFF98A2B3),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: widget.attribute.labelController,
-                  maxLines: 1,
-                  style: itemText(
-                    12,
-                    const Color(0xFF64748B),
-                    fontWeight: FontWeight.w600,
-                  ),
-                  decoration: const InputDecoration(
-                    hintText: 'Field label',
-                    hintStyle: TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF98A2B3),
-                      fontWeight: FontWeight.w500,
-                    ),
-                    border: InputBorder.none,
-                    isCollapsed: true,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                TextField(
-                  controller: widget.attribute.valueController,
-                  maxLines: 1,
-                  obscureText: isSecretField && !_isSecretVisible,
-                  style: itemText(
-                    14,
-                    const Color(0xFF111827),
-                    fontWeight: FontWeight.w500,
-                  ),
-                  decoration: const InputDecoration(
-                    hintText: 'Enter value',
-                    hintStyle: TextStyle(
-                      fontSize: 14,
-                      color: Color(0xFF98A2B3),
-                      fontWeight: FontWeight.w400,
-                    ),
-                    border: InputBorder.none,
-                    isCollapsed: true,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ),
-              ],
-            ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            children: [
+              LumenTextField(
+                controller: widget.attribute.labelController,
+                label: 'Field label',
+                leadingIcon: Icons.label_outline,
+              ),
+              const SizedBox(height: 10),
+              LumenTextField(
+                controller: widget.attribute.valueController,
+                label: 'Value',
+                leadingIcon: isSecretField
+                    ? TablerIcons.lock
+                    : Icons.short_text_rounded,
+                hintText: 'Enter value',
+                obscureText: isSecretField && !_isSecretVisible,
+                suffixIcon: isSecretField
+                    ? IconButton(
+                        onPressed: () => setState(
+                          () => _isSecretVisible = !_isSecretVisible,
+                        ),
+                        tooltip: _isSecretVisible ? 'Hide value' : 'Show value',
+                        icon: Icon(
+                          _isSecretVisible
+                              ? TablerIcons.eye_off
+                              : TablerIcons.eye,
+                          size: 17,
+                          color: const Color(0xFF64748B),
+                        ),
+                      )
+                    : null,
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (isSecretField) ...[
-                  InkWell(
-                    onTap: () =>
-                        setState(() => _isSecretVisible = !_isSecretVisible),
-                    borderRadius: BorderRadius.circular(999),
-                    child: Padding(
-                      padding: const EdgeInsets.all(2),
-                      child: Icon(
-                        _isSecretVisible
-                            ? TablerIcons.eye_off
-                            : TablerIcons.eye,
-                        size: 17,
-                        color: const Color(0xFF64748B),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                WebsiteRemoveButton(onTap: widget.onRemove),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(width: 12),
+        Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: WebsiteRemoveButton(onTap: widget.onRemove),
+        ),
+      ],
     );
   }
 }
@@ -992,7 +901,6 @@ class CreditCardSectionCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE3E8EF)),
       ),
       child: Column(
         children: [
@@ -1117,14 +1025,15 @@ class _CreditCardFieldRowState extends State<_CreditCardFieldRow> {
   @override
   Widget build(BuildContext context) {
     final field = widget.field;
+    final usesCompactControl = field.showsCalendarPicker || field.isPin;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      padding: const EdgeInsets.all(12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
-            padding: EdgeInsets.only(top: 10),
-            child: Icon(
+          Padding(
+            padding: EdgeInsets.only(top: usesCompactControl ? 10 : 16),
+            child: const Icon(
               TablerIcons.grip_vertical,
               size: 16,
               color: Color(0xFF98A2B3),
@@ -1132,92 +1041,12 @@ class _CreditCardFieldRowState extends State<_CreditCardFieldRow> {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                field.isLabelEditable
-                    ? TextField(
-                        controller: field.labelController,
-                        maxLines: 1,
-                        style: itemText(
-                          12,
-                          const Color(0xFF64748B),
-                          fontWeight: FontWeight.w600,
-                        ),
-                        decoration: const InputDecoration(
-                          hintText: 'Field label',
-                          hintStyle: TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF98A2B3),
-                          ),
-                          isCollapsed: true,
-                          contentPadding: EdgeInsets.zero,
-                          border: InputBorder.none,
-                        ),
-                      )
-                    : Text(
-                        field.labelController.text,
-                        style: itemText(
-                          12,
-                          const Color(0xFF64748B),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                const SizedBox(height: 5),
-                field.showsCalendarPicker
-                    ? InkWell(
-                        onTap: _pickDate,
-                        child: Text(
-                          field.valueController.text.isEmpty
-                              ? field.valueHint
-                              : field.valueController.text,
-                          style: itemText(
-                            14,
-                            field.valueController.text.isEmpty
-                                ? const Color(0xFF98A2B3)
-                                : const Color(0xFF111827),
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      )
-                    : TextField(
-                        controller: field.valueController,
-                        maxLines: 1,
-                        obscureText: field.isSecret,
-                        obscuringCharacter: '•',
-                        keyboardType: field.keyboardType,
-                        inputFormatters: field.isLabelEditable
-                            ? null
-                            : field.labelController.text.toLowerCase().contains(
-                                    'expir',
-                                  ) ||
-                                  field.labelController.text
-                                      .toLowerCase()
-                                      .contains('valid')
-                            ? [_MonthYearTextInputFormatter()]
-                            : null,
-                        style: itemText(
-                          14,
-                          const Color(0xFF111827),
-                          fontWeight: FontWeight.w500,
-                        ),
-                        decoration: InputDecoration(
-                          hintText: field.valueHint,
-                          hintStyle: const TextStyle(
-                            fontSize: 14,
-                            color: Color(0xFF98A2B3),
-                            fontWeight: FontWeight.w400,
-                          ),
-                          isCollapsed: true,
-                          contentPadding: EdgeInsets.zero,
-                          border: InputBorder.none,
-                        ),
-                      ),
-              ],
-            ),
+            child: usesCompactControl
+                ? _buildCompactControl(field)
+                : _buildStandardFields(field),
           ),
-          const SizedBox(width: 12),
-          if (field.showsCalendarPicker)
+          if (field.showsCalendarPicker) ...[
+            const SizedBox(width: 12),
             InkWell(
               onTap: _pickDate,
               borderRadius: BorderRadius.circular(12),
@@ -1229,14 +1058,110 @@ class _CreditCardFieldRowState extends State<_CreditCardFieldRow> {
                   color: Color(0xFF8A8F98),
                 ),
               ),
-            )
-          else if (field.removable && widget.onRemove != null)
+            ),
+          ] else if (field.removable && widget.onRemove != null) ...[
+            const SizedBox(width: 12),
             Padding(
-              padding: const EdgeInsets.only(top: 4),
+              padding: EdgeInsets.only(top: usesCompactControl ? 4 : 14),
               child: SectionMinusBadge(onTap: widget.onRemove),
             ),
+          ],
         ],
       ),
+    );
+  }
+
+  Widget _buildStandardFields(CreditCardFieldDraft field) {
+    final label = field.labelController.text;
+    final normalizedLabel = label.toLowerCase();
+    final isMonthYear =
+        !field.isLabelEditable &&
+        (normalizedLabel.contains('expir') ||
+            normalizedLabel.contains('valid'));
+    return Column(
+      children: [
+        if (field.isLabelEditable) ...[
+          LumenTextField(
+            controller: field.labelController,
+            label: 'Field label',
+            leadingIcon: Icons.label_outline,
+          ),
+          const SizedBox(height: 10),
+        ],
+        LumenTextField(
+          controller: field.valueController,
+          label: field.isLabelEditable ? 'Value' : label,
+          leadingIcon: isMonthYear
+              ? Icons.calendar_today_outlined
+              : field.isSecret
+              ? TablerIcons.lock
+              : Icons.short_text_rounded,
+          hintText: field.valueHint,
+          obscureText: field.isSecret,
+          keyboardType: field.keyboardType,
+          inputFormatters: isMonthYear
+              ? [_MonthYearTextInputFormatter()]
+              : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCompactControl(CreditCardFieldDraft field) {
+    final value = field.valueController.text;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          field.labelController.text,
+          style: itemText(
+            12,
+            const Color(0xFF64748B),
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 5),
+        if (field.showsCalendarPicker)
+          InkWell(
+            onTap: _pickDate,
+            child: Text(
+              value.isEmpty ? field.valueHint : value,
+              style: itemText(
+                14,
+                value.isEmpty
+                    ? const Color(0xFF98A2B3)
+                    : const Color(0xFF111827),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          )
+        else
+          TextField(
+            controller: field.valueController,
+            obscureText: field.isSecret,
+            keyboardType: field.keyboardType,
+            style: itemText(
+              14,
+              const Color(0xFF111827),
+              fontWeight: FontWeight.w500,
+            ),
+            decoration: InputDecoration(
+              hintText: field.valueHint,
+              hintStyle: const TextStyle(
+                fontSize: 14,
+                color: Color(0xFF98A2B3),
+                fontWeight: FontWeight.w400,
+              ),
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              isCollapsed: true,
+              isDense: true,
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+      ],
     );
   }
 }
@@ -1336,45 +1261,60 @@ class VaultEditorSheet extends StatelessWidget {
               border: Border(bottom: BorderSide(color: Color(0xFFE6EBF1))),
             ),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDCE4EC),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ),
-                  if (showBackButton) ...[
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 36,
-                      child: Row(
-                        children: [
-                          ModalIconAction(
+                  if (showBackButton)
+                    Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 36,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFDCE4EC),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: ModalIconAction(
                             icon: TablerIcons.arrow_left,
                             onTap: onBack ?? onClose,
                           ),
-                        ],
+                        ),
+                      ],
+                    )
+                  else
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDCE4EC),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                       ),
                     ),
-                  ],
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   headerContent,
                 ],
               ),
             ),
           ),
           Expanded(
+            // Top padding must live inside the scrollable: the always-floating
+            // label paints ~10px above the field outline and gets clipped by
+            // the viewport edge when the first field sits flush with it.
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: body,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(top: 10),
+                child: body,
+              ),
             ),
           ),
           Container(
@@ -1451,16 +1391,17 @@ class ModalIconAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Center(
+    return Material(
+      color: const Color(0xFFF3F5F8),
+      shape: const CircleBorder(side: BorderSide(color: Color(0xFFE2E8F0))),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
         child: SizedBox(
-          width: 38,
-          height: 38,
-          child: Center(
-            child: Icon(icon, size: 20, color: const Color(0xFF5E6676)),
-          ),
+          width: 30,
+          height: 30,
+          child: Icon(icon, size: 18, color: const Color(0xFF5E6676)),
         ),
       ),
     );
@@ -1484,11 +1425,7 @@ class ModalCloseCircleButton extends StatelessWidget {
         child: const SizedBox(
           width: 42,
           height: 42,
-          child: Icon(
-            Icons.close_rounded,
-            color: Color(0xFF475569),
-            size: 20,
-          ),
+          child: Icon(Icons.close_rounded, color: Color(0xFF475569), size: 20),
         ),
       ),
     );
@@ -1558,35 +1495,11 @@ class ItemTitleField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 46,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF4F6FA),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE6EBF1)),
-      ),
-      alignment: Alignment.centerLeft,
-      child: TextField(
-        controller: controller,
-        maxLines: 1,
-        style: itemText(
-          18,
-          const Color(0xFF111827),
-          fontWeight: FontWeight.w700,
-        ),
-        decoration: InputDecoration(
-          hintText: hintText,
-          hintStyle: itemText(
-            17,
-            const Color(0xFF98A2B3),
-            fontWeight: FontWeight.w500,
-          ),
-          border: InputBorder.none,
-          isCollapsed: true,
-          contentPadding: EdgeInsets.zero,
-        ),
-      ),
+    return LumenTextField(
+      controller: controller,
+      label: 'Item title',
+      leadingIcon: Icons.title_rounded,
+      hintText: hintText,
     );
   }
 }
@@ -1616,11 +1529,7 @@ class AddMoreFieldsButton extends StatelessWidget {
         ),
         child: Row(
           children: [
-            const Icon(
-              TablerIcons.plus,
-              size: 15,
-              color: kPrimaryButtonColor,
-            ),
+            const Icon(TablerIcons.plus, size: 15, color: kPrimaryButtonColor),
             const SizedBox(width: 8),
             Text(
               'Add more fields',

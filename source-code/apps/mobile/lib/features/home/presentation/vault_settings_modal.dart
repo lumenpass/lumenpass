@@ -20,6 +20,7 @@ import '../../../core/services/biometric_auth_service.dart';
 import '../../../core/ui/app_snack_bar.dart';
 import '../../../core/ui/app_svg_icons.dart';
 import '../../../core/ui/lumen_brand_chrome.dart';
+import '../../../core/ui/lumen_text_field.dart';
 import '../../../l10n/app_localizations.dart';
 
 void showVaultSettingsModal(BuildContext context) {
@@ -310,10 +311,26 @@ class _SettingsRow extends StatelessWidget {
   }
 
   static const List<double> _kGrayscaleMatrix = <double>[
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0, 0, 0, 1, 0,
+    0.2126,
+    0.7152,
+    0.0722,
+    0,
+    0,
+    0.2126,
+    0.7152,
+    0.0722,
+    0,
+    0,
+    0.2126,
+    0.7152,
+    0.0722,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
   ];
 
   @override
@@ -382,9 +399,7 @@ class _SettingsRow extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: const Color(0xFFFFF4E5),
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: const Color(0xFFFAD49B),
-                            ),
+                            border: Border.all(color: const Color(0xFFFAD49B)),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -464,11 +479,7 @@ class _SettingsSectionIcon extends StatelessWidget {
     };
 
     if (svgIcon != null) {
-      return SizedBox(
-        width: 34,
-        height: 34,
-        child: Center(child: svgIcon),
-      );
+      return SizedBox(width: 34, height: 34, child: Center(child: svgIcon));
     }
 
     return _SettingsListIcon(icon: fallbackIcon, color: fallbackColor);
@@ -1590,21 +1601,13 @@ class _ToggleRow extends StatelessWidget {
       child: Row(
         children: [
           if (leadingWidget != null)
-            SizedBox(
-              width: 30,
-              height: 30,
-              child: Center(child: leadingWidget),
-            )
+            SizedBox(width: 30, height: 30, child: Center(child: leadingWidget))
           else if (svgAsset != null)
             SizedBox(
               width: 30,
               height: 30,
               child: Center(
-                child: SvgPicture.asset(
-                  svgAsset!,
-                  width: 26,
-                  height: 26,
-                ),
+                child: SvgPicture.asset(svgAsset!, width: 26, height: 26),
               ),
             )
           else
@@ -1631,12 +1634,7 @@ class _ToggleRow extends StatelessWidget {
               ],
             ),
           ),
-          Switch.adaptive(
-            value: value,
-            onChanged: onChanged,
-            activeTrackColor: const Color(0xFF34C759),
-            inactiveTrackColor: const Color(0xFFD1D7DD),
-          ),
+          Switch(value: value, onChanged: onChanged),
         ],
       ),
     );
@@ -1673,11 +1671,7 @@ class _ValueRow extends StatelessWidget {
                 width: 30,
                 height: 30,
                 child: Center(
-                  child: SvgPicture.asset(
-                    svgAsset!,
-                    width: 26,
-                    height: 26,
-                  ),
+                  child: SvgPicture.asset(svgAsset!, width: 26, height: 26),
                 ),
               )
             else
@@ -2144,29 +2138,27 @@ class _PasswordConfirmSheetState extends State<_PasswordConfirmSheet> {
               style: TextStyle(fontSize: 14, color: _kSecondaryLabel),
             ),
             const SizedBox(height: 16),
-            TextField(
+            LumenTextField(
               controller: _ctrl,
+              label: 'Master password',
+              leadingIcon: Icons.lock_outline_rounded,
               obscureText: _obscure,
               autofocus: true,
+              autocorrect: false,
+              enableSuggestions: false,
               onSubmitted: (_) => _submit(),
-              decoration: InputDecoration(
-                hintText: 'Master password',
-                filled: true,
-                fillColor: _kCard,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(6),
-                  borderSide: BorderSide.none,
+              suffixIcon: IconButton(
+                tooltip: _obscure
+                    ? 'Show master password'
+                    : 'Hide master password',
+                icon: Icon(
+                  _obscure
+                      ? Icons.visibility_rounded
+                      : Icons.visibility_off_rounded,
+                  color: _kSecondaryLabel,
+                  size: 20,
                 ),
-                suffixIcon: IconButton(
-                  icon: Icon(
-                    _obscure
-                        ? Icons.visibility_off_rounded
-                        : Icons.visibility_rounded,
-                    color: _kSecondaryLabel,
-                    size: 20,
-                  ),
-                  onPressed: () => setState(() => _obscure = !_obscure),
-                ),
+                onPressed: () => setState(() => _obscure = !_obscure),
               ),
             ),
             const SizedBox(height: 16),

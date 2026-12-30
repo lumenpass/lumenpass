@@ -7,6 +7,7 @@ import '../../../core/ui/lumen_brand_chrome.dart';
 import '../../../core/ui/lumenpass_wordmark.dart';
 import '../application/autofill_bridge.dart';
 import '../application/autofill_providers.dart';
+import '../../import/application/credential_exchange_controller.dart';
 
 /// Persisted forever. When `true`, the "Turn On AutoFill" nudge is muted
 /// across every subsequent unlock. User can undo from the AutoFill settings
@@ -33,6 +34,9 @@ Future<void> maybeShowAutoFillReminder(
     // than silently dropping the nudge.
   }
 
+  // Preferences may complete after Home has been replaced or disposed.
+  if (!context.mounted) return;
+
   AutoFillServiceStatus status;
   try {
     // Force a fresh read so a recent toggle in Settings isn't missed.
@@ -44,6 +48,12 @@ Future<void> maybeShowAutoFillReminder(
   if (status != AutoFillServiceStatus.disabled) return;
 
   if (!context.mounted) return;
+  // Recheck after both asynchronous lookups: a credential transfer may have
+  // arrived while checking preferences or system status. Import takes priority.
+  if (ref.read(cxpImportControllerProvider).status != CxpImportStatus.idle) {
+    return;
+  }
+  if (ModalRoute.of(context)?.isCurrent != true) return;
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -193,11 +203,7 @@ class _AutoFillReminderSheetState extends ConsumerState<AutoFillReminderSheet> {
               const SizedBox(height: 18),
               _StepsCard(),
               const SizedBox(height: 16),
-              const Divider(
-                height: 1,
-                thickness: 1,
-                color: Color(0xFFE3EAF0),
-              ),
+              const Divider(height: 1, thickness: 1, color: Color(0xFFE3EAF0)),
               const SizedBox(height: 16),
               Row(
                 children: [
@@ -417,7 +423,11 @@ class _StepsCard extends StatelessWidget {
             ),
             child: const Row(
               children: [
-                Icon(Icons.info_outline_rounded, size: 14, color: _kWarningIcon),
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 14,
+                  color: _kWarningIcon,
+                ),
                 SizedBox(width: 6),
                 Expanded(
                   child: Text(
