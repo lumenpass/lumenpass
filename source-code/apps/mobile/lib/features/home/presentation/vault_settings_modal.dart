@@ -1309,6 +1309,7 @@ class _SettingsDetailScreenState extends ConsumerState<_SettingsDetailScreen> {
                 ),
               ),
             ),
+
             title: 'Source code & Apache-2.0 license',
             subtitle: 'github.com/lumenpass/lumenpass',
             isExternal: true,

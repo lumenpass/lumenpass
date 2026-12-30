@@ -20,6 +20,7 @@ import '../../../core/ui/floating_glass_search_bar.dart';
 import '../../../core/ui/lumen_brand_chrome.dart';
 import '../../../core/ui/lumenpass_wordmark.dart';
 import '../../../core/ui/platform_svg_icons.dart';
+import '../../../core/ui/lumenpass_wordmark.dart';
 import '../../../l10n/app_localizations.dart';
 
 // TODO: Re-enable when cloud services modal is stable.
@@ -502,6 +503,26 @@ class _VaultPickerScreenState extends ConsumerState<VaultPickerScreen> {
                 onTap: _showOpenVaultSheet,
               ),
             ],
+          // Brand lockup matching the desktop vault-panel header: the real
+          // app icon plus the two-tone wordmark.
+          ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: Image.asset(
+              'assets/images/lumenpass-dark.png',
+              width: 30,
+              height: 30,
+              fit: BoxFit.cover,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: LumenPassWordmark(
+              fontSize: 20,
+              lumenColor: lumenPassInk,
+              passColor: lumenPassBlue,
+              suffix: ' vaults',
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
           const SizedBox(height: 14),
           Container(
