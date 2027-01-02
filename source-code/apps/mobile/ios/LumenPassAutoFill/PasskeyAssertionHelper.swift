@@ -150,7 +150,18 @@ enum PasskeyAssertionHelper {
             .replacingOccurrences(of: "\r", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
-        guard let der = Data(base64Encoded: body) else {
+        let normalizedBase64: String = {
+            var s = body
+                .replacingOccurrences(of: "-", with: "+")
+                .replacingOccurrences(of: "_", with: "/")
+            let rem = s.count % 4
+            if rem > 0 {
+                s += String(repeating: "=", count: 4 - rem)
+            }
+            return s
+        }()
+
+        guard let der = Data(base64Encoded: normalizedBase64) else {
             throw NSError(domain: "PasskeyAssertion", code: 10,
                           userInfo: [NSLocalizedDescriptionKey: "Invalid PEM base64"])
         }

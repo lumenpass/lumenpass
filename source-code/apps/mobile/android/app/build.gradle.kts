@@ -65,4 +65,9 @@ flutter {
 dependencies {
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("androidx.autofill:autofill:1.1.0")
+
+    // Force a newer espresso-core (>= 3.6) so its manifest no longer shares the
+    // `androidx.test.espresso` namespace with espresso-idling-resource, which
+    // breaks the debug manifest merger under AGP 8+.
+    debugImplementation("androidx.test.espresso:espresso-core:3.6.1")
 }

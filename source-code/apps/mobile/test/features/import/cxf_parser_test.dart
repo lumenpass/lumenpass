@@ -226,6 +226,99 @@ void main() {
     expect(pk.isProtected, isTrue);
   });
 
+  test('converts raw Base64URL PKCS#8 DER passkey private key to standard PEM', () {
+    // 138-byte synthetic DER payload containing bytes that produce '-' and '_'
+    // in Base64URL (0xfb -> '+', 0xff -> '/') and no trailing '=' padding.
+    final rawDerBytes = List<int>.generate(138, (i) => i == 0 ? 0x30 : (i == 1 ? 0xfb : (i == 2 ? 0xff : (i * 7) & 0xff)));
+    final base64UrlKey = base64UrlEncode(rawDerBytes).replaceAll('=', '');
+    expect(base64UrlKey.contains('-') || base64UrlKey.contains('_'), isTrue);
+
+    final payload = jsonEncode({
+      'exporterDisplayName': '1Password',
+      'formatVersion': '1.0',
+      'accounts': [
+        {
+          'items': [
+            {
+              'title': 'GitHub',
+              'credentials': [
+                {
+                  'type': 'passkey',
+                  'credentialId': 'abc+def/ghi==',
+                  'rpId': 'github.com',
+                  'userHandle': 'xyz+123/456=',
+                  'key': base64UrlKey,
+                  'username': 'octocat',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    final item = parser.parse(payload).items.single;
+
+    // Backfills standard UserName and URL for passkey-only entries.
+    expect(item.username, 'octocat');
+    expect(item.url, 'https://github.com');
+
+    final byName = {for (final f in item.customFields) f.name: f};
+    expect(byName['KPEX_PASSKEY_CREDENTIAL_ID']?.value, 'abc-def_ghi');
+    expect(byName['KPEX_PASSKEY_USER_HANDLE']?.value, 'xyz-123_456');
+    expect(byName['KPEX_PASSKEY_USERNAME']?.value, 'octocat');
+
+    final pem = byName['KPEX_PASSKEY_PRIVATE_KEY_PEM']!.value;
+    expect(pem, startsWith('-----BEGIN PRIVATE KEY-----\n'));
+    expect(pem, endsWith('\n-----END PRIVATE KEY-----'));
+    expect(pem.contains('-'), isTrue); // only in headers
+    final pemBody = pem
+        .split('\n')
+        .where((l) => !l.startsWith('-----'))
+        .join('');
+    expect(pemBody.contains('-'), isFalse);
+    expect(pemBody.contains('_'), isFalse);
+    expect(base64.decode(pemBody), rawDerBytes);
+  });
+
+  test('propagates basic-auth username to KPEX_PASSKEY_USERNAME when omitted', () {
+    final payload = jsonEncode({
+      'exporterDisplayName': '1Password',
+      'formatVersion': '1.0',
+      'accounts': [
+        {
+          'items': [
+            {
+              'title': 'Google',
+              'scope': {
+                'urls': ['https://accounts.google.com/'],
+              },
+              'credentials': [
+                {
+                  'type': 'basic-auth',
+                  'username': field('alice@gmail.com'),
+                  'password': field('secret', concealed: true),
+                },
+                {
+                  'type': 'passkey',
+                  'credentialId': 'cred_123',
+                  'rpId': 'google.com',
+                  'userHandle': 'uh_123',
+                  'key': base64UrlEncode([0x30, 0x81, 0x87, 0x02]).replaceAll('=', ''),
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    final item = parser.parse(payload).items.single;
+    expect(item.username, 'alice@gmail.com');
+    final byName = {for (final f in item.customFields) f.name: f};
+    expect(byName['KPEX_PASSKEY_USERNAME']?.value, 'alice@gmail.com');
+  });
+
   test('returns empty result for empty accounts list', () {
     final payload = jsonEncode({
       'exporterDisplayName': 'X',

@@ -144,6 +144,10 @@ class CxfParser {
     url = _firstScopeUrl(item['scope']);
 
     // Walk the credentials list and dispatch by type.
+    String? passkeyRpId;
+    String? passkeyUsername;
+    var hasPasskey = false;
+
     final credentials = item['credentials'] as List<dynamic>?;
     if (credentials != null) {
       for (final cred in credentials) {
@@ -167,11 +171,37 @@ class CxfParser {
             }
             break;
           case 'passkey':
-            _extractPasskey(cred, customFields);
+          case 'fido2':
+            hasPasskey = true;
+            final extracted = _extractPasskey(cred, customFields);
+            passkeyRpId ??= extracted.rpId;
+            passkeyUsername ??= extracted.userName;
             break;
           default:
             _extractGenericCredential(cred, customFields);
         }
+      }
+    }
+
+    if (hasPasskey) {
+      if ((username == null || username.isEmpty) &&
+          passkeyUsername != null &&
+          passkeyUsername.isNotEmpty) {
+        username = passkeyUsername;
+      }
+      final hasPasskeyUserField = customFields.any(
+        (f) => f.name == 'KPEX_PASSKEY_USERNAME',
+      );
+      if (!hasPasskeyUserField && username != null && username.isNotEmpty) {
+        customFields.add(CustomImportField(
+          name: 'KPEX_PASSKEY_USERNAME',
+          value: username,
+        ));
+      }
+      if ((url == null || url.isEmpty) &&
+          passkeyRpId != null &&
+          passkeyRpId.isNotEmpty) {
+        url = 'https://$passkeyRpId';
       }
     }
 
@@ -205,7 +235,7 @@ class CxfParser {
     );
   }
 
-  void _extractPasskey(
+  ({String? rpId, String? userName}) _extractPasskey(
     Map<String, dynamic> cred,
     List<CustomImportField> customFields,
   ) {
@@ -214,7 +244,7 @@ class CxfParser {
     if (credentialId != null && credentialId.isNotEmpty) {
       customFields.add(CustomImportField(
         name: 'KPEX_PASSKEY_CREDENTIAL_ID',
-        value: credentialId,
+        value: _normalizeBase64Url(credentialId),
       ));
     }
     final rpId = _str(cred['rpId']) ?? _str(cred['relyingPartyIdentifier']);
@@ -228,10 +258,12 @@ class CxfParser {
     if (userHandle != null && userHandle.isNotEmpty) {
       customFields.add(CustomImportField(
         name: 'KPEX_PASSKEY_USER_HANDLE',
-        value: userHandle,
+        value: _normalizeBase64Url(userHandle),
       ));
     }
-    final userName = _str(cred['userName']);
+    final userName = _str(cred['userName']) ??
+        _str(cred['username']) ??
+        _str(cred['userDisplayName']);
     if (userName != null && userName.isNotEmpty) {
       customFields.add(CustomImportField(
         name: 'KPEX_PASSKEY_USERNAME',
@@ -242,10 +274,46 @@ class CxfParser {
     if (key != null && key.isNotEmpty) {
       customFields.add(CustomImportField(
         name: 'KPEX_PASSKEY_PRIVATE_KEY_PEM',
-        value: key,
+        value: _normalizePrivateKeyToPkcs8Pem(key),
         isProtected: true,
       ));
     }
+    return (rpId: rpId, userName: userName);
+  }
+
+  /// Converts a CXF passkey private key (typically raw unpadded Base64URL
+  /// PKCS#8 DER) into canonical standard-Base64 PKCS#8 PEM expected by
+  /// desktop extension, iOS AutoFill, and Android AutoFill.
+  String _normalizePrivateKeyToPkcs8Pem(String raw) {
+    final trimmed = raw.trim();
+    final body = trimmed
+        .replaceAll(RegExp(r'-----[^-]+-----'), '')
+        .replaceAll(RegExp(r'\s+'), '');
+    if (body.isEmpty) return trimmed;
+    try {
+      final std = body.replaceAll('-', '+').replaceAll('_', '/');
+      final derBytes = base64.decode(base64.normalize(std));
+      final b64 = base64.encode(derBytes);
+      final lines = <String>[];
+      for (var i = 0; i < b64.length; i += 64) {
+        final end = i + 64 < b64.length ? i + 64 : b64.length;
+        lines.add(b64.substring(i, end));
+      }
+      return '-----BEGIN PRIVATE KEY-----\n'
+          '${lines.join('\n')}\n'
+          '-----END PRIVATE KEY-----';
+    } catch (_) {
+      return trimmed;
+    }
+  }
+
+  /// Normalizes Base64 / Base64URL strings to unpadded Base64URL.
+  String _normalizeBase64Url(String raw) {
+    return raw
+        .trim()
+        .replaceAll('+', '-')
+        .replaceAll('/', '_')
+        .replaceAll(RegExp(r'=+$'), '');
   }
 
   /// Stores fields from credential types we don't model explicitly

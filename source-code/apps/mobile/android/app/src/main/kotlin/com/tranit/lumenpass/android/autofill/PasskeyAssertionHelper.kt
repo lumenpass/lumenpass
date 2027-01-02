@@ -64,10 +64,12 @@ object PasskeyAssertionHelper {
         val body = pem
             .replace("-----BEGIN PRIVATE KEY-----", "")
             .replace("-----END PRIVATE KEY-----", "")
+            .replace("-----BEGIN EC PRIVATE KEY-----", "")
+            .replace("-----END EC PRIVATE KEY-----", "")
             .replace("\n", "")
             .replace("\r", "")
             .trim()
-        val der = Base64.decode(body, Base64.DEFAULT)
+        val der = base64UrlDecode(body)
         val spec = PKCS8EncodedKeySpec(der)
         val kf = KeyFactory.getInstance("EC")
         return kf.generatePrivate(spec) as ECPrivateKey
